@@ -186,7 +186,6 @@ transition:transform .16s var(--ease-out),background-color .2s ease,border-color
         <legend>Formato para baixar</legend>
         <div class="seg">
           <label><input type="radio" name="format" value="jpg" checked><span>JPG</span></label>
-          <label><input type="radio" name="format" value="png"><span>PNG</span></label>
           <label><input type="radio" name="format" value="webp"><span>WebP</span></label>
           <label><input type="radio" name="format" value="svg"><span>SVG</span></label>
         </div>
@@ -271,7 +270,6 @@ const names = { 'image/jpeg': 'JPG', 'image/png': 'PNG', 'image/webp': 'WebP', '
 const FORMAT_TYPES = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', svg: 'image/svg+xml' };
 const FORMAT_HINTS = {
   jpg: 'JPG: melhor resolução para fotos. Áreas transparentes ficam brancas.',
-  png: 'PNG: mantém tamanho e transparência. Se precisar, usa paleta de cores otimizada (como o TinyPNG).',
   webp: 'WebP: leve e com transparência. Alguns programas antigos não abrem.',
   svg: 'SVG: a imagem vai embutida dentro de um arquivo SVG, no tamanho original (não é vetorizada).'
 };

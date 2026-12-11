@@ -131,7 +131,7 @@ transition:transform .16s var(--ease-out),background-color .2s ease,border-color
 .notes li::before{content:"";flex:none;width:6px;height:6px;margin-top:.5em;border-radius:50%;background:var(--purple)}
 .notes:empty{display:none}
 .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
-.format{border:0;margin:18px 0 0;padding:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.format{border:0;margin:16px 0 0;padding:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
 .format legend{float:left;padding:0;margin-right:4px;font-size:.9rem;font-weight:700;color:#333}
 .seg{display:inline-flex;flex-wrap:wrap;padding:4px;gap:4px;border-radius:999px;background:var(--lavender);border:1px solid var(--border)}
 .seg label{position:relative;cursor:pointer}
@@ -182,15 +182,6 @@ transition:transform .16s var(--ease-out),background-color .2s ease,border-color
       <input type="file" id="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple hidden>
       <small id="formats">JPG, PNG ou WebP · até 10 MB cada<span class="paste-hint">ou cole com <kbd>Ctrl</kbd>+<kbd>V</kbd></span></small>
     </div>
-    <fieldset class="format" id="format">
-        <legend>Formato para baixar</legend>
-        <div class="seg">
-          <label><input type="radio" name="format" value="jpg" checked><span>JPG</span></label>
-          <label><input type="radio" name="format" value="webp"><span>WebP</span></label>
-          <label><input type="radio" name="format" value="svg"><span>SVG</span></label>
-        </div>
-        <small id="format-hint"></small>
-      </fieldset>
     <div class="working" id="working" hidden>
       <div class="progress" id="progress"><i></i></div>
       <button class="btn secondary" id="cancel" type="button"><svg class="ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg><span class="label">Cancelar</span></button>
@@ -218,6 +209,15 @@ transition:transform .16s var(--ease-out),background-color .2s ease,border-color
         </dl>
         <ul class="notes" id="single-notes"></ul>
       </div>
+      <fieldset class="format" id="format">
+          <legend>Formato para baixar</legend>
+          <div class="seg">
+            <label><input type="radio" name="format" value="jpg" checked><span>JPG</span></label>
+            <label><input type="radio" name="format" value="webp"><span>WebP</span></label>
+            <label><input type="radio" name="format" value="svg"><span>SVG</span></label>
+          </div>
+          <small id="format-hint"></small>
+      </fieldset>
       <div class="actions">
         <button class="btn primary dl" id="download" type="button"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v12m-5-5 5 5 5-5M5 20h14"/></svg><span class="label">Baixar imagem</span></button>
         <button class="btn secondary" id="reset" type="button"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg><span class="label">Limpar seleção</span></button>
@@ -780,7 +780,7 @@ async function processImages(files, reprocess = false) {
     if (cancelled) { clear(); announce('Compactação cancelada. Nenhum arquivo foi alterado.'); return; }
     const [first] = images;
     if (!first) {
-      if (reprocess) clear();
+      if (reprocess) { singlePreview.hidden = true; batchPreview.hidden = true; mainFile = null; }
       announce(batch ? `Nenhuma das ${files.length} imagens pôde ser processada. ${failures[0].reason}` : failures[0].reason, true);
       return;
     }
@@ -792,6 +792,7 @@ async function processImages(files, reprocess = false) {
         ? `${images.length} de ${files.length} imagens prontas. ${failures.length === 1 ? '1 não pôde' : `${failures.length} não puderam`} ser processada${failures.length === 1 ? '' : 's'}; veja o motivo nos cartões.`
         : `${images.length} imagens prontas para baixar.`);
     } else {
+      singlePreview.hidden = false; batchPreview.hidden = true;
       showPreview(first);
       mainFile = { name: first.name, blob: first.output.blob };
       download.querySelector('.label').textContent = 'Baixar imagem';

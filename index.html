@@ -131,7 +131,7 @@ transition:transform .16s var(--ease-out),background-color .2s ease,border-color
 .notes li::before{content:"";flex:none;width:6px;height:6px;margin-top:.5em;border-radius:50%;background:var(--purple)}
 .notes:empty{display:none}
 .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
-.format{border:0;margin:16px 0 0;padding:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.format{border:0;margin:0 0 16px;padding:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
 .format legend{float:left;padding:0;margin-right:4px;font-size:.9rem;font-weight:700;color:#333}
 .seg{display:inline-flex;flex-wrap:wrap;padding:4px;gap:4px;border-radius:999px;background:var(--lavender);border:1px solid var(--border)}
 .seg label{position:relative;cursor:pointer}
@@ -193,6 +193,15 @@ transition:transform .16s var(--ease-out),background-color .2s ease,border-color
     <h2 id="preview-title"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>Visualização</h2>
     <div class="preview-content">
     <div id="result" hidden>
+      <fieldset class="format" id="format">
+          <legend>Formato para baixar</legend>
+          <div class="seg">
+            <label><input type="radio" name="format" value="jpg" checked><span>JPG</span></label>
+            <label><input type="radio" name="format" value="webp"><span>WebP</span></label>
+            <label><input type="radio" name="format" value="svg"><span>SVG</span></label>
+          </div>
+          <small id="format-hint"></small>
+      </fieldset>
       <div id="single-preview">
         <div class="sample compare" id="compare">
           <img id="preview-image" alt="Imagem compactada">
@@ -209,15 +218,6 @@ transition:transform .16s var(--ease-out),background-color .2s ease,border-color
         </dl>
         <ul class="notes" id="single-notes"></ul>
       </div>
-      <fieldset class="format" id="format">
-          <legend>Formato para baixar</legend>
-          <div class="seg">
-            <label><input type="radio" name="format" value="jpg" checked><span>JPG</span></label>
-            <label><input type="radio" name="format" value="webp"><span>WebP</span></label>
-            <label><input type="radio" name="format" value="svg"><span>SVG</span></label>
-          </div>
-          <small id="format-hint"></small>
-      </fieldset>
       <div class="actions">
         <button class="btn primary dl" id="download" type="button"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v12m-5-5 5 5 5-5M5 20h14"/></svg><span class="label">Baixar imagem</span></button>
         <button class="btn secondary" id="reset" type="button"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg><span class="label">Limpar seleção</span></button>

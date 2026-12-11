@@ -501,8 +501,8 @@ async function compress(file, type, image, format) {
      para ficar entre 1200 e 2500 px. Não é informada no layout. */
   let ruleScale = 1;
   if (width0 > 2500 && height0 > 2500) {
+    /* O lado maior nunca passa de 2500 px (tem prioridade sobre o mínimo de 1200 px). */
     ruleScale = 2500 / Math.max(width0, height0);
-    if (Math.min(width0, height0) * ruleScale < 1200) ruleScale = 1200 / Math.min(width0, height0);
   }
   const baseWidth = Math.max(1, Math.floor(width0 * ruleScale)), baseHeight = Math.max(1, Math.floor(height0 * ruleScale));
   if (file.size <= LIMIT && type === target && ruleScale === 1) return { blob: file, type, width: width0, height: height0, baseWidth, baseHeight, transparent };

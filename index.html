@@ -261,7 +261,7 @@ transition:transform .16s var(--ease-out),background-color .2s ease,border-color
 </template>
 <script>
 {
-const LIMIT = 250000, MAX_INPUT_BYTES = 10_000_000, MAX_IMAGES = 20, THUMBNAIL_SIZE = 320, MIN_QUALITY = .8;
+const LIMIT = 250000, MAX_INPUT_BYTES = 10_000_000, MAX_IMAGES = 20, THUMBNAIL_SIZE = 320, MIN_QUALITY = .3;
 const byId = id => document.getElementById(id);
 const picker = byId('pick'), input = byId('file'), drop = byId('drop'), statusMessage = byId('status');
 const result = byId('result'), singlePreview = byId('single-preview'), batchPreview = byId('batch-preview');
@@ -271,7 +271,7 @@ const names = { 'image/jpeg': 'JPG', 'image/png': 'PNG', 'image/webp': 'WebP', '
 const FORMAT_TYPES = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', svg: 'image/svg+xml' };
 const FORMAT_HINTS = {
   jpg: 'JPG: melhor resolução para fotos. Áreas transparentes ficam brancas.',
-  png: 'PNG 24: mantém a transparência, mas pesa mais; a imagem pode precisar ficar menor.',
+  png: 'PNG 24: mantém a transparência. Para manter as dimensões, as cores podem ser levemente simplificadas.',
   webp: 'WebP: leve e com transparência. Alguns programas antigos não abrem.',
   svg: 'SVG: a imagem vai embutida dentro de um arquivo SVG (não é vetorizada).'
 };
@@ -332,7 +332,7 @@ async function fitAtCurrentSize(canvas, type, limit = LIMIT) {
   let best = await encode(canvas, type, MIN_QUALITY);
   if (!best || best.size > limit) return best;
   let low = MIN_QUALITY, high = .98;
-  for (let step = 0; step < 5; step++) {
+  for (let step = 0; step < 7; step++) {
     const quality = (low + high) / 2;
     const candidate = await encode(canvas, type, quality);
     if (candidate && candidate.size <= limit) { best = candidate; low = quality; } else high = quality;
@@ -377,6 +377,18 @@ async function encodePng24(canvas) {
   return new Blob([signature, pngChunk('IHDR', header), pngChunk('IDAT', zipped), pngChunk('IEND', new Uint8Array())], { type: 'image/png' });
 }
 
+/* Reduz a quantidade de tons por canal, com pontilhado ordenado para evitar faixas. */
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => v / 16 - .5);
+function posterize(source, levels) {
+  const out = new ImageData(new Uint8ClampedArray(source.data), source.width, source.height);
+  const d = out.data, w = source.width, step = 255 / (levels - 1);
+  for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+    const t = BAYER[((p / w | 0) & 3) * 4 + ((p % w) & 3)] * step;
+    for (let c = 0; c < 3; c++) d[i + c] = Math.round((d[i + c] + t) / step) * step;
+  }
+  return out;
+}
+
 /* Verifica se a imagem tem transparência (algum pixel não totalmente opaco). */
 function hasTransparency(image) {
   const scale = Math.min(1, 512 / Math.max(image.naturalWidth, image.naturalHeight));
@@ -405,7 +417,16 @@ async function compress(file, type, image, format) {
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('2d', { alpha: keepAlpha });
   if (!context) throw new Error('Seu navegador não conseguiu processar a imagem.');
-  let scale = Math.min(1, 4096 / Math.max(width0, height0), Math.sqrt(12000000 / (width0 * height0)));
+  /* Mantém as dimensões originais. Só reduz se a imagem for maior que o navegador consegue processar
+     ou, em último caso, se nem com a qualidade mínima couber em 250 KB. */
+  let scale = Math.min(1, Math.sqrt(16000000 / (width0 * height0)));
+  let reducedColors = false;
+  const toSvg = async blob => {
+    const data = await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(blob); });
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${canvas.width}" height="${canvas.height}" viewBox="0 0 ${canvas.width} ${canvas.height}"><image width="${canvas.width}" height="${canvas.height}" href="${data}" xlink:href="${data}"/></svg>`;
+    return new Blob([svg], { type: 'image/svg+xml' });
+  };
+  const encodePng = () => transparent ? encode(canvas, 'image/png') : encodePng24(canvas);
   try {
     for (let step = 0; step < 40; step++) {
       canvas.width = Math.max(1, Math.floor(width0 * scale));
@@ -414,14 +435,23 @@ async function compress(file, type, image, format) {
       if (keepAlpha) context.clearRect(0, 0, canvas.width, canvas.height);
       else { context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height); }
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      const blob = innerType === 'image/png' ? (transparent ? await encode(canvas, 'image/png') : await encodePng24(canvas)) : await fitAtCurrentSize(canvas, innerType, limit);
+      let blob;
+      if (innerType === 'image/png') {
+        blob = await encodePng();
+        /* PNG não tem "qualidade": para manter o tamanho, simplifica as cores aos poucos (com pontilhado suave). */
+        if (blob && blob.size > limit) {
+          const source = context.getImageData(0, 0, canvas.width, canvas.height);
+          for (const levels of [64, 48, 32, 24, 16, 12, 8]) {
+            context.putImageData(posterize(source, levels), 0, 0);
+            blob = await encodePng();
+            if (blob && blob.size <= limit) { reducedColors = true; break; }
+          }
+        }
+      } else blob = await fitAtCurrentSize(canvas, innerType, limit);
       if (blob && blob.type !== innerType) throw new Error(`Este navegador não consegue gerar ${names[innerType]}. Use o Chrome ou o Edge, ou escolha outro formato.`);
       if (blob && blob.size <= limit) {
-        if (format !== 'svg') return { blob, type: blob.type, width: canvas.width, height: canvas.height, transparent };
-        const data = await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(blob); });
-        const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${canvas.width}" height="${canvas.height}" viewBox="0 0 ${canvas.width} ${canvas.height}"><image width="${canvas.width}" height="${canvas.height}" href="${data}" xlink:href="${data}"/></svg>`;
-        const svgBlob = new Blob([svg], { type: 'image/svg+xml' });
-        if (svgBlob.size <= LIMIT) return { blob: svgBlob, type: 'image/svg+xml', width: canvas.width, height: canvas.height, transparent };
+        const out = format === 'svg' ? await toSvg(blob) : blob;
+        if (out.size <= LIMIT) return { blob: out, type: out.type, width: canvas.width, height: canvas.height, transparent, reducedColors };
       }
       const size = blob ? blob.size : limit * 2;
       scale *= Math.min(.95, Math.max(.6, Math.sqrt(limit / size) * .97));
@@ -476,8 +506,9 @@ function notesFor({ sourceType, original, output, unchanged }) {
   const notes = [];
   if (unchanged) notes.push('Já estava dentro do limite: o arquivo original foi mantido.');
   if (!unchanged && (output.width !== original.width || output.height !== original.height))
-    notes.push(`Dimensões reduzidas de ${original.width} × ${original.height} para ${output.width} × ${output.height} px para caber em 250 KB.`);
+    notes.push(`Dimensões reduzidas de ${original.width} × ${original.height} para ${output.width} × ${output.height} px: mesmo na qualidade mínima não cabia em 250 KB.`);
   if (output.type !== sourceType) notes.push(`Convertida de ${names[sourceType]} para ${names[output.type]}.`);
+  if (output.reducedColors) notes.push('Cores levemente simplificadas para caber em 250 KB sem diminuir as dimensões.');
   if (output.transparent && output.type === 'image/jpeg') notes.push('A imagem tinha transparência: no JPG essas áreas ficaram brancas.');
   if (output.type === 'image/svg+xml') notes.push('SVG com a imagem embutida: abre em navegadores e programas de design, mas não é vetorizada.');
   return notes;

@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Compacte imagens para até 250 KB diretamente no seu navegador.">
+<meta name="theme-color" content="#f1f1ef">
+<title>Compactador de imagens | Até 250 KB</title>
+<style>
+/*
+VOICE: utilitário, calmo e confiável; a marca fala pelo roxo e verde.
+IDEA: uma bancada de trabalho: à esquerda a entrada, à direita a prévia do resultado.
+PICTURE: a própria prévia, com comparação antes/depois e selo de economia.
+COLOUR and TYPE: roxo #6d2077 dominante, verde #8bbc11 de apoio, lavanda de fundo; Inter.
+LAYOUT: logo centralizado, duas colunas (1/3 + 2/3) que empilham no celular.
+*/
+@font-face{font-family:Inter;src:url("assets/inter-latin.woff2") format("woff2");font-style:normal;font-weight:400 800;font-display:swap}
+:root{color-scheme:light;font-family:Inter,"Segoe UI",system-ui,sans-serif;color:#333;line-height:1.5;
+--purple:#6d2077;--purple-hover:#581863;--green:#8bbc11;--green-light:#d3e6a0;--green-ink:#3d5a00;--error:#963247;--error-bg:#fbeef1;
+--border:#ecdaea;--surface:#fff;--muted:#5e5e5e;--lavender:#f5edf5;--radius:36px;--shadow:0 15px 38px #382d3a13;
+--ease-out:cubic-bezier(.23,1,.32,1);--ease-in-out:cubic-bezier(.77,0,.175,1)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;min-height:100vh;overflow-x:clip;background:radial-gradient(circle at 1px 1px,#d9cad8 1.25px,transparent 1.5px) 10px 10px/28px 28px,linear-gradient(120deg,#f1f1ef 35%,#ebe6eb);padding-top:clamp(24px,4vw,44px)}
+button,a{font:inherit}button{cursor:pointer}[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--purple);outline-offset:4px}
+.wrap{width:min(1240px,calc(100% - 64px));margin-inline:auto}
+.masthead{width:min(940px,calc(100% - 32px));margin:0 auto 30px;display:grid;justify-items:center;gap:14px;text-align:center}
+.brand{display:block;width:clamp(160px,24vw,246px);height:auto}
+.masthead h1{font-size:1.35rem;font-weight:500;color:var(--muted);margin:0;text-wrap:balance;letter-spacing:0}
+.workspace{display:grid;grid-template-columns:minmax(290px,1fr) minmax(0,2fr);gap:24px;align-items:stretch}
+.panel{background:var(--surface);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+.controls{padding:30px}
+.controls h2{font-size:1.75rem;font-weight:740;line-height:1.1;letter-spacing:-.04em;margin:0 0 11px}
+.intro{color:var(--muted);margin:0 0 20px}
+
+/* Zona de soltar */
+.drop{position:relative;border:2px dashed #d6bed5;background:#fbf7fb;border-radius:23px;text-align:center;padding:22px 12px 18px;
+transition:background-color .2s ease,border-color .2s ease,transform .25s var(--ease-out)}
+.drop.active{background:var(--lavender);border-color:var(--purple);transform:scale(1.015)}
+.drop.active .upload-icon{transform:translateY(-4px) scale(1.06)}
+.drop p{margin:0 0 11px;font-weight:650}
+.drop small{display:block;margin-top:9px;color:var(--muted);font-size:.875rem}
+.paste-hint{display:block;margin-top:4px}
+.drop kbd{font:600 .78rem/1 Inter,sans-serif;padding:2px 6px;border:1px solid #d6bed5;border-bottom-width:2px;border-radius:6px;background:#fff;color:#333}
+.upload-icon,.empty-icon{width:44px;height:44px;margin:0 auto 10px;display:grid;place-items:center;border-radius:50%;background:var(--green-light);color:var(--purple);transition:transform .3s var(--ease-out)}
+.drop.busy .upload-icon{animation:bob 1.1s var(--ease-in-out) infinite}
+@keyframes bob{50%{transform:translateY(-4px)}}
+
+/* Botões */
+.btn{position:relative;isolation:isolate;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:9px 19px;min-height:44px;border-radius:999px;border:2px solid transparent;text-decoration:none;font-weight:700;
+transition:transform .16s var(--ease-out),background-color .2s ease,border-color .2s ease,box-shadow .25s var(--ease-out),color .2s ease;-webkit-tap-highlight-color:transparent;user-select:none}
+.btn:active:not(:disabled){transform:scale(.97);transition-duration:.1s}
+.btn svg{flex:none;transition:transform .25s var(--ease-out)}
+.primary{background:var(--purple);color:#fff;box-shadow:0 8px 19px #6d207727}
+.primary::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(105deg,transparent 35%,#ffffff2e 50%,transparent 65%);transform:translateX(-110%);transition:transform .6s var(--ease-out)}
+.secondary{background:#fff;border-color:#d5d4d0;color:#333}
+.btn:disabled{cursor:progress}
+.btn .label{transition:filter .2s ease,opacity .2s ease}
+.btn.swap .label{filter:blur(2px);opacity:.6}
+@media (hover:hover) and (pointer:fine){
+ .primary:hover:not(:disabled){background:var(--purple-hover);transform:translateY(-1px);box-shadow:0 12px 26px #6d207738}
+ .primary:hover:not(:disabled)::after{transform:translateX(110%)}
+ .secondary:hover:not(:disabled){background:var(--lavender);border-color:var(--border);transform:translateY(-1px)}
+ .btn:hover:active:not(:disabled){transform:scale(.97)}
+ .dl:hover svg{transform:translateY(2px)}
+ #reset:hover svg,#cancel:hover svg{transform:rotate(-90deg)}
+ .controls:hover .upload-icon{transform:translateY(-2px)}
+}
+.spinner{width:16px;height:16px;border-radius:50%;border:2px solid #ffffff55;border-top-color:#fff;animation:spin .6s linear infinite;display:none}
+.btn.loading .spinner{display:block}.btn.loading .ico{display:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pop{from{transform:scale(.6);opacity:0}}
+
+/* Status, progresso e cancelar */
+.working{display:flex;align-items:center;gap:12px;margin:14px 0 0}
+.progress{flex:1;height:6px;border-radius:9px;background:var(--lavender);overflow:hidden}
+.progress i{display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--purple),#9b3aa8);transform-origin:left;transform:scaleX(var(--p,0));transition:transform .35s var(--ease-out)}
+.progress.indet i{width:40%;transform:none;animation:slide 1.1s var(--ease-in-out) infinite}
+@keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+#cancel{min-height:36px;padding:5px 12px;font-size:.85rem}
+.message{margin:12px 0 0;font-size:.94rem;color:var(--purple)}
+.message.error{color:var(--error)}
+.message:not([hidden]){animation:rise .3s var(--ease-out)}
+.privacy{margin:17px 0 0;color:var(--muted);display:flex;align-items:flex-start;gap:8px;font-size:.875rem}
+.privacy svg{color:var(--purple);flex:none;margin-top:2px}
+
+/* Prévia */
+.preview{display:flex;flex-direction:column;scroll-margin-top:16px}
+.preview h2{display:flex;align-items:center;gap:10px;margin:0;padding:18px 24px;border-bottom:2px solid var(--border);font-size:1.06rem;font-weight:720}
+.preview h2 svg{color:var(--purple);flex:none}
+.preview-content{padding:23px;display:grid;flex:1}
+.preview-empty{min-height:190px;display:grid;align-content:center;justify-items:center;text-align:center;color:var(--muted);gap:14px}
+.preview-empty p{margin:0}
+.empty-icon{background:var(--lavender);margin:0}
+.steps{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:0;padding:0;list-style:none}
+.steps li{display:flex;align-items:center;gap:7px;padding:7px 13px 7px 8px;border-radius:999px;background:#fbf7fb;border:1px solid var(--border);font-size:.875rem;color:#444}
+.steps svg{flex:none;width:22px;height:22px;padding:4px;border-radius:50%;background:var(--green-light);color:var(--purple)}
+#result:not([hidden])+.preview-empty{display:none}
+#result:not([hidden]){animation:rise .35s var(--ease-out)}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+#single-preview{border:1px solid var(--border);border-radius:15px;overflow:hidden}
+.sample{position:relative;overflow:hidden;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);height:clamp(130px,22vw,242px);background:repeating-conic-gradient(#f5eff5 0% 25%,#fff 0% 50%) 50%/20px 20px}
+.sample img{grid-area:1/1;width:100%;height:100%;object-fit:contain}
+.badge{position:absolute;top:10px;right:10px;padding:3px 10px;border-radius:999px;background:var(--green-light);color:var(--green-ink);font-size:.8rem;font-weight:750;font-variant-numeric:tabular-nums}
+
+/* Comparador antes/depois */
+.compare{height:clamp(180px,28vw,300px);--x:50%}
+.compare .before{clip-path:inset(0 calc(100% - var(--x)) 0 0)}
+.compare .handle{position:absolute;top:0;bottom:0;left:var(--x);width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 0 1px #6d207755;pointer-events:none}
+.compare .handle::after{content:"";position:absolute;top:50%;left:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:var(--purple) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 7-5 5 5 5M15 7l5 5-5 5'/%3E%3C/svg%3E") center/18px no-repeat;box-shadow:0 4px 12px #6d207740}
+.compare input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}
+.compare:has(input:focus-visible) .handle::after{outline:3px solid var(--purple);outline-offset:3px}
+.tag{position:absolute;bottom:10px;padding:2px 9px;border-radius:999px;background:#ffffffe6;font-size:.75rem;font-weight:700;color:#333;pointer-events:none}
+.tag.l{left:10px}.tag.r{right:10px}
+
+.preview-details{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;margin:0;padding:12px 14px}
+.preview-details>div{display:grid;gap:1px}
+.preview-details dt{font-size:.78rem;font-weight:600;color:var(--muted)}
+.preview-details dd{margin:0;display:grid;font-variant-numeric:tabular-nums}
+.preview-details dd b{font-size:1.06rem;font-weight:740;letter-spacing:-.01em;color:#333;white-space:nowrap}
+.preview-details dd span{font-size:.8rem;color:var(--muted);white-space:nowrap}
+.preview-details dd span.changed{color:var(--purple);font-weight:650}
+.preview-details .after{text-align:right}
+.preview-details .after b{color:var(--purple)}
+.arrow{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--lavender);color:var(--purple)}
+.notes{margin:0;padding:0 14px 12px;list-style:none;display:grid;gap:4px;font-size:.84rem;color:#444}
+.notes li{display:flex;gap:7px;align-items:flex-start}
+.notes li::before{content:"";flex:none;width:6px;height:6px;margin-top:.5em;border-radius:50%;background:var(--purple)}
+.notes:empty{display:none}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+#single-preview[hidden]+.actions{margin-top:0}
+.batch-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,232px),1fr));gap:14px;margin-top:16px}
+.batch-card{display:flex;flex-direction:column;padding:12px;border:1px solid var(--border);border-radius:16px;animation:rise .35s var(--ease-out) backwards;animation-delay:calc(var(--i,0) * 45ms);transition:box-shadow .25s var(--ease-out),border-color .2s ease}
+@media (hover:hover) and (pointer:fine){.batch-card:hover{border-color:#dcc3da;box-shadow:0 10px 24px #382d3a12}}
+.batch-card h3{margin:0 0 9px;font-size:.9rem;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.batch-card .sample{border-radius:10px;overflow:hidden;height:110px}
+.batch-card .preview-details{padding:10px 0 0;gap:6px}
+.batch-card .arrow{width:24px;height:24px}
+.batch-card .preview-details dd b{font-size:.95rem}
+.batch-card .preview-details dd span{font-size:.75rem}
+.batch-card .notes{padding:8px 0 0;font-size:.78rem}
+.batch-card .btn{margin-top:auto;align-self:flex-start;padding-inline:12px;font-size:.875rem}
+.batch-card .btn-gap{height:10px;flex:none}
+.batch-card.failed{border-color:#efc9d2;background:var(--error-bg)}
+.fail{display:flex;gap:10px;align-items:flex-start;color:var(--error);font-size:.875rem;margin:0}
+.fail svg{flex:none;margin-top:1px}
+.foot{color:var(--muted);padding:17px 0 22px;font-size:.875rem}.foot p{margin:0}
+
+
+@media(max-width:740px){:root{--radius:25px}.wrap{width:calc(100% - 32px)}.masthead{gap:12px;margin-bottom:24px}.workspace{grid-template-columns:1fr;gap:16px}.controls,.preview-content{padding:18px}.preview h2{padding:14px 18px}.preview-empty{min-height:115px}.actions .btn{flex:1 1 auto}.paste-hint{display:none}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-property:opacity,background-color,border-color,color!important}.btn:active:not(:disabled),.drop.active{transform:none}.progress.indet i{width:100%;opacity:.5}}
+</style>
+</head>
+<body>
+<header class="masthead">
+  <img class="brand" src="assets/academiamericas.png" alt="AcademiAméricas" width="1920" height="266">
+  <h1>Compacte imagens em até 250 KB.</h1>
+</header>
+<main class="wrap">
+  <div class="workspace">
+  <section class="panel controls" aria-labelledby="upload-title">
+    <h2 id="upload-title">Compactar imagens</h2>
+    <p class="intro">Reduza o tamanho das imagens, preservando ao máximo a qualidade e a nitidez (Até 20 imagens por vez).</p>
+    <div class="drop" id="drop">
+      <div class="upload-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.5"/><path d="m4 18 5-5 4 3 4-5 4 5"/></svg></div>
+      <p>Arraste e solte as imagens aqui</p>
+      <button class="btn primary" id="pick" type="button" aria-describedby="formats"><span class="spinner" aria-hidden="true"></span><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M5 20h14"/></svg><span class="label">Escolher imagens</span></button>
+      <input type="file" id="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple hidden>
+      <small id="formats">JPG, PNG ou WebP · até 10 MB cada<span class="paste-hint">ou cole com <kbd>Ctrl</kbd>+<kbd>V</kbd></span></small>
+    </div>
+    <div class="working" id="working" hidden>
+      <div class="progress" id="progress"><i></i></div>
+      <button class="btn secondary" id="cancel" type="button"><svg class="ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg><span class="label">Cancelar</span></button>
+    </div>
+    <p class="message" id="status" role="status" aria-live="polite" hidden></p>
+    <p class="privacy"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg> Sua imagem é processada no navegador e fica no seu dispositivo.</p>
+  </section>
+  <section class="panel preview" id="preview" aria-labelledby="preview-title">
+    <h2 id="preview-title"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>Visualização</h2>
+    <div class="preview-content">
+    <div id="result" hidden>
+      <div id="single-preview">
+        <div class="sample compare" id="compare">
+          <img id="preview-image" alt="Imagem compactada">
+          <img class="before" id="before-image" alt="Imagem original">
+          <span class="handle" aria-hidden="true"></span>
+          <span class="tag l" aria-hidden="true">Antes</span><span class="tag r" aria-hidden="true">Depois</span>
+          <input type="range" id="slider" min="0" max="100" value="50" aria-label="Comparar original e compactada">
+          <span class="badge" id="single-badge" hidden></span>
+        </div>
+        <dl class="preview-details">
+          <div><dt>Antes</dt><dd id="original-size"></dd></div>
+          <div class="arrow" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></div>
+          <div class="after"><dt>Depois</dt><dd id="result-size"></dd></div>
+        </dl>
+        <ul class="notes" id="single-notes"></ul>
+      </div>
+      <div class="actions">
+        <button class="btn primary dl" id="download" type="button"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v12m-5-5 5 5 5-5M5 20h14"/></svg><span class="label">Baixar imagem</span></button>
+        <button class="btn secondary" id="reset" type="button"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg><span class="label">Limpar seleção</span></button>
+      </div>
+      <div class="batch-grid" id="batch-preview" hidden></div>
+    </div>
+    <div class="preview-empty">
+      <div class="empty-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.5"/><path d="m4 18 5-5 4 3 4-5 4 5"/></svg></div>
+      <p>Selecione uma imagem para visualizar o resultado.</p>
+      <ul class="steps" aria-label="Como funciona">
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5"/></svg>Escolha, arraste ou cole</li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg>Compare antes e depois</li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v12m-5-5 5 5 5-5"/></svg>Baixe a imagem ou um ZIP</li>
+      </ul>
+    </div>
+    </div>
+  </section>
+  </div>
+  <footer class="foot"><p>Limite de 250 KB (250.000 bytes) por imagem.</p></footer>
+</main>
+<template id="batch-card">
+  <article class="batch-card">
+    <h3></h3>
+    <div class="sample"><img alt="Prévia da imagem pronta para baixar" loading="lazy"><span class="badge" hidden></span></div>
+    <dl class="preview-details">
+      <div><dt>Antes</dt><dd data-original></dd></div>
+      <div class="arrow" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></div>
+      <div class="after"><dt>Depois</dt><dd data-output></dd></div>
+    </dl>
+    <ul class="notes"></ul>
+    <div class="btn-gap"></div>
+    <button class="btn secondary dl" type="button"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v12m-5-5 5 5 5-5M5 20h14"/></svg><span class="label">Baixar imagem</span></button>
+  </article>
+</template>
+<template id="fail-card">
+  <article class="batch-card failed">
+    <h3></h3>
+    <p class="fail"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5m0 3.5v.01"/></svg><span></span></p>
+  </article>
+</template>
+<script>
+{
+const LIMIT = 250000, MAX_INPUT_BYTES = 10_000_000, MAX_IMAGES = 20, THUMBNAIL_SIZE = 320, MIN_QUALITY = .84;
+const byId = id => document.getElementById(id);
+const picker = byId('pick'), input = byId('file'), drop = byId('drop'), statusMessage = byId('status');
+const result = byId('result'), singlePreview = byId('single-preview'), batchPreview = byId('batch-preview');
+const download = byId('download'), progress = byId('progress'), working = byId('working'), compare = byId('compare');
+const formats = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+const names = { 'image/jpeg': 'JPG', 'image/png': 'PNG', 'image/webp': 'WebP' };
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let objectUrls = [], busy = false, cancelled = false, dragDepth = 0, mainFile = null;
+
+function announce(message, error = false) {
+  statusMessage.textContent = message;
+  statusMessage.classList.toggle('error', error);
+  statusMessage.hidden = !message;
+}
+function setProgress(value) {
+  progress.classList.toggle('indet', value === 'indet');
+  if (typeof value === 'number') progress.firstElementChild.style.setProperty('--p', value);
+}
+function setLabel(button, text) {
+  const label = button.querySelector('.label');
+  button.classList.add('swap');
+  setTimeout(() => { label.textContent = text; button.classList.remove('swap'); }, 120);
+}
+function setBusy(state) {
+  busy = state;
+  picker.disabled = state;
+  picker.classList.toggle('loading', state);
+  drop.classList.toggle('busy', state);
+  working.hidden = !state;
+  setLabel(picker, state ? 'Processando…' : 'Escolher imagens');
+}
+
+function clear() {
+  result.hidden = true;
+  singlePreview.hidden = false;
+  batchPreview.hidden = true;
+  batchPreview.replaceChildren();
+  byId('preview-image').removeAttribute('src');
+  byId('before-image').removeAttribute('src');
+  byId('single-notes').replaceChildren();
+  mainFile = null;
+  objectUrls.forEach(url => URL.revokeObjectURL(url));
+  objectUrls = [];
+  announce('');
+}
+
+function encode(canvas, type, quality) { return new Promise(resolve => canvas.toBlob(resolve, type, quality)); }
+function keepUrl(blob) { const url = URL.createObjectURL(blob); objectUrls.push(url); return url; }
+
+async function fitAtCurrentSize(canvas, type) {
+  const preferred = await encode(canvas, type, .98);
+  if (!preferred || preferred.type !== type || preferred.size <= LIMIT) return preferred;
+  let best = await encode(canvas, type, MIN_QUALITY);
+  if (!best || best.size > LIMIT) return best;
+  let low = MIN_QUALITY, high = .98;
+  for (let step = 0; step < 5; step++) {
+    const quality = (low + high) / 2;
+    const candidate = await encode(canvas, type, quality);
+    if (candidate && candidate.size <= LIMIT) { best = candidate; low = quality; } else high = quality;
+  }
+  return best;
+}
+
+async function compress(file, type, image) {
+  if (file.size <= LIMIT) return { blob: file, type, width: image.naturalWidth, height: image.naturalHeight };
+  const canvas = document.createElement('canvas');
+  const context = canvas.getContext('2d', { alpha: type !== 'image/jpeg' });
+  if (!context) throw new Error('Seu navegador não conseguiu processar a imagem.');
+  const originalWidth = image.naturalWidth, originalHeight = image.naturalHeight;
+  let scale = Math.min(1, 4096 / Math.max(originalWidth, originalHeight), Math.sqrt(12000000 / (originalWidth * originalHeight)));
+  const outputType = type === 'image/png' ? 'image/webp' : type;
+  try {
+    for (let step = 0; step < 20; step++) {
+      canvas.width = Math.max(1, Math.floor(originalWidth * scale));
+      canvas.height = Math.max(1, Math.floor(originalHeight * scale));
+      context.imageSmoothingQuality = 'high';
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      if (step === 0 && type === 'image/png' && scale === 1) {
+        const png = await encode(canvas, 'image/png');
+        if (png && png.size <= LIMIT) return { blob: png, type: png.type, width: canvas.width, height: canvas.height };
+      }
+      const blob = await fitAtCurrentSize(canvas, outputType);
+      if (blob && blob.size <= LIMIT) return { blob, type: blob.type, width: canvas.width, height: canvas.height };
+      scale *= .78;
+    }
+    throw new Error('Não foi possível reduzir esta imagem a 250 KB. Tente outro arquivo.');
+  } finally { canvas.width = 1; canvas.height = 1; }
+}
+
+async function detectFormat(file) {
+  const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const head = String.fromCharCode(...bytes);
+  if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return 'image/jpeg';
+  if (head.startsWith('\x89PNG\r\n\x1a\n')) return 'image/png';
+  if (head.startsWith('RIFF') && head.slice(8) === 'WEBP') return 'image/webp';
+  throw new Error('Formato não aceito. Escolha um arquivo JPG, PNG ou WebP.');
+}
+
+async function isAnimated(file, type) {
+  if (type === 'image/jpeg') return false;
+  if (type === 'image/webp') {
+    const header = new Uint8Array(await file.slice(12, 21).arrayBuffer());
+    return String.fromCharCode(...header.slice(0, 4)) === 'VP8X' && Boolean(header[8] & 2);
+  }
+  for (let offset = 8; offset + 12 <= file.size;) {
+    const header = new DataView(await file.slice(offset, offset + 8).arrayBuffer());
+    const chunk = header.getUint32(4);
+    if (chunk === 0x6163544c) return true;
+    if (chunk === 0x49444154 || chunk === 0x49454e44) return false;
+    offset += header.getUint32(0) + 12;
+  }
+  return false;
+}
+
+function describe(size, width, height, allowMegabytes = false) {
+  const useMegabytes = allowMegabytes && size > 1_000_000;
+  const value = useMegabytes ? size / 1_000_000 : Math.ceil(size / 10) / 100;
+  return { size: `${value.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} ${useMegabytes ? 'MB' : 'KB'}`, dims: `${width} × ${height} px` };
+}
+function fillDetail(dd, { size, dims }, changed = false) {
+  const strong = document.createElement('b'), small = document.createElement('span');
+  strong.textContent = size; small.textContent = dims;
+  small.classList.toggle('changed', changed);
+  dd.replaceChildren(strong, small);
+}
+function showBadge(badge, before, after) {
+  const saved = Math.round((1 - after / before) * 100);
+  badge.hidden = saved < 1;
+  badge.textContent = `−${saved}%`;
+}
+/* O que mudou além do peso: avisos para a pessoa não ser surpreendida. */
+function notesFor({ sourceType, original, output, unchanged }) {
+  const notes = [];
+  if (unchanged) notes.push('Já estava dentro do limite: o arquivo original foi mantido.');
+  if (!unchanged && (output.width !== original.width || output.height !== original.height))
+    notes.push(`Dimensões reduzidas de ${original.width} × ${original.height} para ${output.width} × ${output.height} px para caber em 250 KB.`);
+  if (output.type !== sourceType)
+    notes.push(`Convertida de ${names[sourceType]} para ${names[output.type]}, que mantém a transparência com menos peso.`);
+  return notes;
+}
+function fillNotes(list, notes) {
+  list.replaceChildren(...notes.map(text => { const li = document.createElement('li'); li.textContent = text; return li; }));
+}
+
+async function makeThumbnail(image) {
+  const scale = Math.min(1, THUMBNAIL_SIZE / Math.max(image.naturalWidth, image.naturalHeight));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Não foi possível criar a miniatura.');
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const thumbnail = await encode(canvas, 'image/png');
+  if (!thumbnail) throw new Error('Não foi possível criar a miniatura.');
+  return thumbnail;
+}
+async function thumbnailFromBlob(blob) {
+  const url = URL.createObjectURL(blob);
+  try { const image = new Image(); image.src = url; await image.decode(); return await makeThumbnail(image); }
+  finally { URL.revokeObjectURL(url); }
+}
+
+async function prepareImage(file, batch) {
+  if (file.size > MAX_INPUT_BYTES) throw new Error(`Arquivo de ${(file.size / 1_000_000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB. O máximo é 10 MB: reduza antes ou escolha outro.`);
+  const type = await detectFormat(file);
+  if (file.size > LIMIT && await isAnimated(file, type)) throw new Error('Imagens animadas acima de 250 KB não são compatíveis. Use uma imagem estática.');
+  const originalUrl = URL.createObjectURL(file);
+  let keep = false;
+  try {
+    const image = new Image();
+    image.src = originalUrl;
+    try { await image.decode(); } catch { throw new Error('Não foi possível abrir o arquivo. Ele pode estar corrompido; tente exportá-lo de novo.'); }
+    const output = await compress(file, type, image);
+    const unchanged = output.blob === file;
+    const baseName = file.name.replace(/\.[^.]+$/, '') || 'imagem';
+    const name = unchanged ? file.name : `${baseName}-250kb.${formats[output.type]}`;
+    const original = { width: image.naturalWidth, height: image.naturalHeight };
+    const details = { originalName: file.name, originalBytes: file.size, originalSize: describe(file.size, original.width, original.height, true), original, sourceType: type, output, name, unchanged };
+    if (!batch) { keep = true; objectUrls.push(originalUrl); return { ...details, originalUrl }; }
+    const thumbnail = unchanged ? await makeThumbnail(image) : await thumbnailFromBlob(output.blob);
+    return { ...details, thumbnail };
+  } finally { if (!keep) URL.revokeObjectURL(originalUrl); }
+}
+
+/* O navegador salva os arquivos produzidos nesta página. */
+function saveFile(filename, blob) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+function showPreview(image) {
+  const { original, output } = image;
+  byId('preview-image').src = keepUrl(output.blob);
+  byId('before-image').src = image.originalUrl;
+  byId('slider').value = 50;
+  compare.style.setProperty('--x', '50%');
+  const resized = output.width !== original.width || output.height !== original.height;
+  fillDetail(byId('original-size'), image.originalSize);
+  fillDetail(byId('result-size'), describe(output.blob.size, output.width, output.height), resized);
+  showBadge(byId('single-badge'), image.originalBytes, output.blob.size);
+  fillNotes(byId('single-notes'), notesFor(image));
+}
+
+function showBatchPreviews(images, failures) {
+  const template = byId('batch-card'), failTemplate = byId('fail-card');
+  let index = 0;
+  for (const { name, reason } of failures) {
+    const card = failTemplate.content.cloneNode(true);
+    card.firstElementChild.style.setProperty('--i', index++);
+    const title = card.querySelector('h3');
+    title.textContent = title.title = name;
+    card.querySelector('.fail span').textContent = reason;
+    batchPreview.append(card);
+  }
+  for (const image of images) {
+    const card = template.content.cloneNode(true);
+    card.firstElementChild.style.setProperty('--i', index++);
+    const title = card.querySelector('h3');
+    title.textContent = title.title = image.originalName;
+    card.querySelector('img').src = keepUrl(image.thumbnail);
+    const { output, original } = image;
+    fillDetail(card.querySelector('[data-original]'), image.originalSize);
+    fillDetail(card.querySelector('[data-output]'), describe(output.blob.size, output.width, output.height), output.width !== original.width || output.height !== original.height);
+    showBadge(card.querySelector('.badge'), image.originalBytes, output.blob.size);
+    fillNotes(card.querySelector('.notes'), notesFor(image).filter(note => !note.startsWith('Dimensões')));
+    const save = card.querySelector('button');
+    save.setAttribute('aria-label', `Baixar ${image.originalName}`);
+    save.addEventListener('click', () => saveFile(image.name, output.blob));
+    batchPreview.append(card);
+  }
+  singlePreview.hidden = true;
+  batchPreview.hidden = false;
+}
+
+/* ZIP sem compressão (store), com CRC-32 */
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+function crc32(bytes) { let c = 0xffffffff; for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+function zipStore(entries) {
+  const encoder = new TextEncoder(), parts = [], central = [];
+  let offset = 0;
+  for (const [filename, data] of entries) {
+    const name = encoder.encode(filename), crc = crc32(data);
+    const local = new DataView(new ArrayBuffer(30));
+    local.setUint32(0, 0x04034b50, true); local.setUint16(4, 20, true); local.setUint16(6, 0x0800, true);
+    local.setUint32(14, crc, true); local.setUint32(18, data.length, true); local.setUint32(22, data.length, true); local.setUint16(26, name.length, true);
+    const dir = new DataView(new ArrayBuffer(46));
+    dir.setUint32(0, 0x02014b50, true); dir.setUint16(4, 20, true); dir.setUint16(6, 20, true); dir.setUint16(8, 0x0800, true);
+    dir.setUint32(16, crc, true); dir.setUint32(20, data.length, true); dir.setUint32(24, data.length, true); dir.setUint16(28, name.length, true); dir.setUint32(42, offset, true);
+    parts.push(local, name, data); central.push(dir, name);
+    offset += 30 + name.length + data.length;
+  }
+  const size = central.reduce((sum, part) => sum + part.byteLength, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true);
+  end.setUint32(12, size, true); end.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, end], { type: 'application/zip' });
+}
+async function makeArchive(images) {
+  const entries = [], usedNames = new Set();
+  for (const { name, output } of images) {
+    const safeName = name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').trim();
+    const dot = safeName.lastIndexOf('.');
+    const hasExtension = dot > 0 && dot < safeName.length - 1;
+    const stem = (hasExtension ? safeName.slice(0, dot) : safeName.replace(/\.+$/, '')) || 'imagem';
+    const extension = hasExtension ? safeName.slice(dot) : `.${formats[output.type]}`;
+    let filename = `${stem}${extension}`;
+    for (let duplicate = 2; usedNames.has(filename.toLowerCase()); duplicate++) filename = `${stem}-${duplicate}${extension}`;
+    usedNames.add(filename.toLowerCase());
+    entries.push([filename, new Uint8Array(await output.blob.arrayBuffer())]);
+  }
+  return zipStore(entries);
+}
+
+/* No celular o resultado fica abaixo: leva a pessoa até ele e foca o download. */
+function revealResult() {
+  const panel = byId('preview'), box = panel.getBoundingClientRect();
+  if (box.top > innerHeight * .6 || box.bottom < 0) panel.scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth', block: 'start' });
+  download.focus({ preventScroll: true });
+}
+
+async function processImages(files) {
+  if (!files.length || busy) return;
+  clear();
+  if (files.length > MAX_IMAGES) { announce(`Você selecionou ${files.length} imagens. Escolha até 20 por vez.`, true); return; }
+  cancelled = false;
+  setBusy(true);
+  const batch = files.length > 1, images = [], failures = [];
+  setProgress(batch ? 0 : 'indet');
+  try {
+    for (const [index, file] of files.entries()) {
+      if (cancelled) break;
+      announce(batch ? `Processando imagem ${index + 1} de ${files.length}…` : 'Processando imagem…');
+      try { images.push(await prepareImage(file, batch)); }
+      catch (error) { failures.push({ name: file.name, reason: error.message || 'Não foi possível processar esta imagem.' }); }
+      if (batch) setProgress((index + 1) / files.length);
+    }
+    if (cancelled) { clear(); announce('Compactação cancelada. Nenhum arquivo foi alterado.'); return; }
+    const [first] = images;
+    if (!first) {
+      announce(batch ? `Nenhuma das ${files.length} imagens pôde ser processada. ${failures[0].reason}` : failures[0].reason, true);
+      return;
+    }
+    if (batch) {
+      mainFile = { name: 'imagens-250kb.zip', blob: await makeArchive(images) };
+      showBatchPreviews(images, failures);
+      download.querySelector('.label').textContent = images.length > 1 ? `Baixar ZIP (${images.length})` : 'Baixar ZIP';
+      announce(failures.length
+        ? `${images.length} de ${files.length} imagens prontas. ${failures.length === 1 ? '1 não pôde' : `${failures.length} não puderam`} ser processada${failures.length === 1 ? '' : 's'}; veja o motivo nos cartões.`
+        : `${images.length} imagens prontas para baixar.`);
+    } else {
+      showPreview(first);
+      mainFile = { name: first.name, blob: first.output.blob };
+      download.querySelector('.label').textContent = 'Baixar imagem';
+      announce(first.unchanged ? 'A imagem já atende ao limite. O arquivo original está pronto para baixar.' : 'Imagem pronta para baixar.');
+    }
+    result.hidden = false;
+    revealResult();
+  } catch (error) {
+    clear();
+    announce(error.message || 'Não foi possível concluir a compactação. Tente de novo.', true);
+  } finally {
+    setBusy(false);
+  }
+}
+
+picker.addEventListener('click', () => input.click());
+input.addEventListener('change', () => { processImages(Array.from(input.files)); input.value = ''; });
+download.addEventListener('click', () => { if (mainFile) saveFile(mainFile.name, mainFile.blob); });
+byId('reset').addEventListener('click', () => { clear(); picker.focus(); });
+byId('cancel').addEventListener('click', () => { cancelled = true; announce('Cancelando após a imagem atual…'); });
+byId('slider').addEventListener('input', event => compare.style.setProperty('--x', `${event.target.value}%`));
+
+/* Soltar em qualquer lugar da página: evita que o navegador abra o arquivo e tire a pessoa daqui. */
+const hasFiles = event => Array.from(event.dataTransfer?.types || []).includes('Files');
+document.addEventListener('dragenter', event => {
+  if (!hasFiles(event)) return;
+  event.preventDefault();
+  if (++dragDepth === 1) drop.classList.add('active');
+});
+document.addEventListener('dragover', event => {
+  if (!hasFiles(event)) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = busy ? 'none' : 'copy';
+});
+document.addEventListener('dragleave', event => {
+  if (!hasFiles(event)) return;
+  if (--dragDepth <= 0) { dragDepth = 0; drop.classList.remove('active'); }
+});
+document.addEventListener('drop', event => {
+  if (!hasFiles(event)) return;
+  event.preventDefault();
+  dragDepth = 0;
+  drop.classList.remove('active');
+  processImages(Array.from(event.dataTransfer.files));
+});
+/* Colar imagens da área de transferência (prints, imagens copiadas). */
+document.addEventListener('paste', event => {
+  const files = Array.from(event.clipboardData?.files || []);
+  if (!files.length) return;
+  event.preventDefault();
+  processImages(files.map((file, i) => file.name && file.name !== 'image.png' ? file : new File([file], `imagem-colada${files.length > 1 ? `-${i + 1}` : ''}.${formats[file.type] || 'png'}`, { type: file.type })));
+});
+}
+</script>
+</body>
+</html>

@@ -131,7 +131,7 @@ transition:transform .16s var(--ease-out),background-color .2s ease,border-color
 .notes li::before{content:"";flex:none;width:6px;height:6px;margin-top:.5em;border-radius:50%;background:var(--purple)}
 .notes:empty{display:none}
 .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
-.format{border:0;margin:16px 0 0;padding:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.format{border:0;margin:18px 0 0;padding:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
 .format legend{float:left;padding:0;margin-right:4px;font-size:.9rem;font-weight:700;color:#333}
 .seg{display:inline-flex;flex-wrap:wrap;padding:4px;gap:4px;border-radius:999px;background:var(--lavender);border:1px solid var(--border)}
 .seg label{position:relative;cursor:pointer}
@@ -182,6 +182,16 @@ transition:transform .16s var(--ease-out),background-color .2s ease,border-color
       <input type="file" id="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple hidden>
       <small id="formats">JPG, PNG ou WebP · até 10 MB cada<span class="paste-hint">ou cole com <kbd>Ctrl</kbd>+<kbd>V</kbd></span></small>
     </div>
+    <fieldset class="format" id="format">
+        <legend>Formato para baixar</legend>
+        <div class="seg">
+          <label><input type="radio" name="format" value="jpg" checked><span>JPG</span></label>
+          <label><input type="radio" name="format" value="png"><span>PNG</span></label>
+          <label><input type="radio" name="format" value="webp"><span>WebP</span></label>
+          <label><input type="radio" name="format" value="svg"><span>SVG</span></label>
+        </div>
+        <small id="format-hint"></small>
+      </fieldset>
     <div class="working" id="working" hidden>
       <div class="progress" id="progress"><i></i></div>
       <button class="btn secondary" id="cancel" type="button"><svg class="ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg><span class="label">Cancelar</span></button>
@@ -209,16 +219,6 @@ transition:transform .16s var(--ease-out),background-color .2s ease,border-color
         </dl>
         <ul class="notes" id="single-notes"></ul>
       </div>
-      <fieldset class="format" id="format">
-        <legend>Formato para baixar</legend>
-        <div class="seg">
-          <label><input type="radio" name="format" value="jpg" checked><span>JPG</span></label>
-          <label><input type="radio" name="format" value="png"><span>PNG 24</span></label>
-          <label><input type="radio" name="format" value="webp"><span>WebP</span></label>
-          <label><input type="radio" name="format" value="svg"><span>SVG</span></label>
-        </div>
-        <small id="format-hint"></small>
-      </fieldset>
       <div class="actions">
         <button class="btn primary dl" id="download" type="button"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v12m-5-5 5 5 5-5M5 20h14"/></svg><span class="label">Baixar imagem</span></button>
         <button class="btn secondary" id="reset" type="button"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg><span class="label">Limpar seleção</span></button>
@@ -271,9 +271,9 @@ const names = { 'image/jpeg': 'JPG', 'image/png': 'PNG', 'image/webp': 'WebP', '
 const FORMAT_TYPES = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', svg: 'image/svg+xml' };
 const FORMAT_HINTS = {
   jpg: 'JPG: melhor resolução para fotos. Áreas transparentes ficam brancas.',
-  png: 'PNG 24: mantém a transparência. Para manter as dimensões, as cores podem ser levemente simplificadas.',
+  png: 'PNG: mantém tamanho e transparência. Se precisar, usa paleta de cores otimizada (como o TinyPNG).',
   webp: 'WebP: leve e com transparência. Alguns programas antigos não abrem.',
-  svg: 'SVG: a imagem vai embutida dentro de um arquivo SVG (não é vetorizada).'
+  svg: 'SVG: a imagem vai embutida dentro de um arquivo SVG, no tamanho original (não é vetorizada).'
 };
 let lastFiles = [];
 const formatRadios = Array.from(document.querySelectorAll('input[name="format"]'));
@@ -326,12 +326,12 @@ function clear() {
 function encode(canvas, type, quality) { return new Promise(resolve => canvas.toBlob(resolve, type, quality)); }
 function keepUrl(blob) { const url = URL.createObjectURL(blob); objectUrls.push(url); return url; }
 
-async function fitAtCurrentSize(canvas, type, limit = LIMIT) {
+async function fitAtCurrentSize(canvas, type, limit = LIMIT, minQuality = MIN_QUALITY) {
   const preferred = await encode(canvas, type, .98);
   if (!preferred || preferred.type !== type || preferred.size <= limit) return preferred;
-  let best = await encode(canvas, type, MIN_QUALITY);
+  let best = await encode(canvas, type, minQuality);
   if (!best || best.size > limit) return best;
-  let low = MIN_QUALITY, high = .98;
+  let low = minQuality, high = .98;
   for (let step = 0; step < 7; step++) {
     const quality = (low + high) / 2;
     const candidate = await encode(canvas, type, quality);
@@ -377,6 +377,96 @@ async function encodePng24(canvas) {
   return new Blob([signature, pngChunk('IHDR', header), pngChunk('IDAT', zipped), pngChunk('IEND', new Uint8Array())], { type: 'image/png' });
 }
 
+/* PNG com paleta (como o TinyPNG): até 256 cores escolhidas para a imagem, com pontilhado
+   Floyd–Steinberg. Mantém largura, altura e transparência, e pesa bem menos que o PNG comum. */
+function buildPalette(data, colors) {
+  const total = data.length / 4, stride = Math.max(1, Math.floor(total / 250000));
+  const px = [];
+  let hasClear = false;
+  for (let p = 0; p < total; p += stride) {
+    const i = p * 4;
+    if (data[i + 3] < 8) { hasClear = true; continue; }
+    px.push([data[i], data[i + 1], data[i + 2], data[i + 3]]);
+  }
+  const want = Math.max(1, colors - (hasClear ? 1 : 0));
+  let boxes = [px];
+  while (boxes.length < want) {
+    let best = -1, bestRange = 0, bestChannel = 0;
+    boxes.forEach((box, b) => {
+      if (box.length < 2) return;
+      for (let c = 0; c < 4; c++) {
+        let lo = 255, hi = 0;
+        for (const v of box) { if (v[c] < lo) lo = v[c]; if (v[c] > hi) hi = v[c]; }
+        const range = (hi - lo) * Math.sqrt(box.length);
+        if (range > bestRange) { bestRange = range; best = b; bestChannel = c; }
+      }
+    });
+    if (best < 0 || bestRange === 0) break;
+    const box = boxes[best].sort((a, b) => a[bestChannel] - b[bestChannel]);
+    const mid = box.length >> 1;
+    boxes.splice(best, 1, box.slice(0, mid), box.slice(mid));
+  }
+  const palette = boxes.filter(b => b.length).map(box => {
+    const s = [0, 0, 0, 0];
+    for (const v of box) for (let c = 0; c < 4; c++) s[c] += v[c];
+    return s.map(v => Math.round(v / box.length));
+  });
+  if (hasClear) palette.unshift([0, 0, 0, 0]);
+  return palette.length ? palette : [[0, 0, 0, 0]];
+}
+function quantizeImage(imageData, colors) {
+  const { width, height, data } = imageData;
+  const palette = buildPalette(data, colors), n = palette.length;
+  const pr = palette.map(c => c[0]), pg = palette.map(c => c[1]), pb = palette.map(c => c[2]), pa = palette.map(c => c[3]);
+  const cache = new Int16Array(1 << 20).fill(-1);
+  const nearest = (r, g, b, a) => {
+    const key = ((r >> 3) << 15) | ((g >> 3) << 10) | ((b >> 3) << 5) | (a >> 3);
+    let idx = cache[key];
+    if (idx >= 0) return idx;
+    let bestD = Infinity;
+    for (let k = 0; k < n; k++) {
+      const dr = r - pr[k], dg = g - pg[k], db = b - pb[k], da = a - pa[k];
+      const d = dr * dr * 2 + dg * dg * 4 + db * db * 3 + da * da * 3;
+      if (d < bestD) { bestD = d; idx = k; }
+    }
+    return cache[key] = idx;
+  };
+  const indices = new Uint8Array(width * height);
+  let err = new Float32Array((width + 2) * 3), next = new Float32Array((width + 2) * 3);
+  for (let y = 0; y < height; y++) {
+    next.fill(0);
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4, e = (x + 1) * 3, a = data[i + 3];
+      if (a < 8) { indices[y * width + x] = nearest(0, 0, 0, 0); continue; }
+      const r = Math.min(255, Math.max(0, data[i] + err[e])), g = Math.min(255, Math.max(0, data[i + 1] + err[e + 1])), b = Math.min(255, Math.max(0, data[i + 2] + err[e + 2]));
+      const k = nearest(r | 0, g | 0, b | 0, a);
+      indices[y * width + x] = k;
+      const er = r - pr[k], eg = g - pg[k], eb = b - pb[k];
+      err[e + 3] += er * 7 / 16; err[e + 4] += eg * 7 / 16; err[e + 5] += eb * 7 / 16;
+      next[e - 3] += er * 3 / 16; next[e - 2] += eg * 3 / 16; next[e - 1] += eb * 3 / 16;
+      next[e] += er * 5 / 16; next[e + 1] += eg * 5 / 16; next[e + 2] += eb * 5 / 16;
+      next[e + 3] += er / 16; next[e + 4] += eg / 16; next[e + 5] += eb / 16;
+    }
+    [err, next] = [next, err];
+  }
+  return { width, height, palette, indices };
+}
+async function deflate(bytes) {
+  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+}
+async function encodeIndexedPng({ width, height, palette, indices }) {
+  const raw = new Uint8Array((width + 1) * height);
+  for (let y = 0; y < height; y++) raw.set(indices.subarray(y * width, (y + 1) * width), y * (width + 1) + 1);
+  const header = new Uint8Array(13), hv = new DataView(header.buffer);
+  hv.setUint32(0, width); hv.setUint32(4, height); header[8] = 8; header[9] = 3;
+  const plte = new Uint8Array(palette.length * 3);
+  palette.forEach((c, k) => plte.set(c.slice(0, 3), k * 3));
+  const chunks = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), pngChunk('IHDR', header), pngChunk('PLTE', plte)];
+  if (palette.some(c => c[3] < 255)) chunks.push(pngChunk('tRNS', new Uint8Array(palette.map(c => c[3]))));
+  chunks.push(pngChunk('IDAT', await deflate(raw)), pngChunk('IEND', new Uint8Array()));
+  return new Blob(chunks, { type: 'image/png' });
+}
+
 /* Reduz a quantidade de tons por canal, com pontilhado ordenado para evitar faixas. */
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => v / 16 - .5);
 function posterize(source, levels) {
@@ -411,7 +501,8 @@ async function compress(file, type, image, format) {
   const width0 = image.naturalWidth, height0 = image.naturalHeight;
   if (file.size <= LIMIT && type === target) return { blob: file, type, width: width0, height: height0, transparent };
   /* No SVG a imagem vai em base64 (+33%), então o limite da imagem interna é menor. */
-  const innerType = format === 'svg' ? (transparent ? 'image/png' : 'image/jpeg') : target;
+  const webpOk = format === 'svg' && (await encode(Object.assign(document.createElement('canvas'), { width: 1, height: 1 }), 'image/webp', .8))?.type === 'image/webp';
+  const innerType = format === 'svg' ? (webpOk ? 'image/webp' : transparent ? 'image/png' : 'image/jpeg') : target;
   const limit = format === 'svg' ? Math.floor((LIMIT - 400) * 3 / 4) : LIMIT;
   const keepAlpha = innerType !== 'image/jpeg';
   const canvas = document.createElement('canvas');
@@ -423,7 +514,7 @@ async function compress(file, type, image, format) {
   let reducedColors = false;
   const toSvg = async blob => {
     const data = await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(blob); });
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${canvas.width}" height="${canvas.height}" viewBox="0 0 ${canvas.width} ${canvas.height}"><image width="${canvas.width}" height="${canvas.height}" href="${data}" xlink:href="${data}"/></svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${canvas.width}" height="${canvas.height}" viewBox="0 0 ${canvas.width} ${canvas.height}"><image width="${canvas.width}" height="${canvas.height}" xlink:href="${data}"/></svg>`;
     return new Blob([svg], { type: 'image/svg+xml' });
   };
   const encodePng = () => transparent ? encode(canvas, 'image/png') : encodePng24(canvas);
@@ -438,16 +529,18 @@ async function compress(file, type, image, format) {
       let blob;
       if (innerType === 'image/png') {
         blob = await encodePng();
-        /* PNG não tem "qualidade": para manter o tamanho, simplifica as cores aos poucos (com pontilhado suave). */
-        if (blob && blob.size > limit) {
+        /* PNG não tem "qualidade": para manter largura e altura, passa a usar paleta de cores (como o TinyPNG). */
+        if (blob && blob.size > limit && typeof CompressionStream !== 'undefined') {
           const source = context.getImageData(0, 0, canvas.width, canvas.height);
-          for (const levels of [64, 48, 32, 24, 16, 12, 8]) {
-            context.putImageData(posterize(source, levels), 0, 0);
-            blob = await encodePng();
-            if (blob && blob.size <= limit) { reducedColors = true; break; }
+          for (const colors of [256, 192, 128, 96, 64, 48, 32]) {
+            blob = await encodeIndexedPng(quantizeImage(source, colors));
+            if (blob.size <= limit) { reducedColors = colors; break; }
           }
         }
-      } else blob = await fitAtCurrentSize(canvas, innerType, limit);
+        if (blob && blob.size > limit) throw new Error(format === 'svg'
+          ? 'Esta imagem com transparência não cabe em 250 KB como SVG sem diminuir o tamanho. Escolha WebP para manter o tamanho e a transparência.'
+          : 'Esta imagem tem detalhes demais para caber em 250 KB como PNG sem diminuir o tamanho. Escolha JPG ou WebP para manter o tamanho original.');
+      } else blob = await fitAtCurrentSize(canvas, innerType, limit, format === 'svg' ? .1 : MIN_QUALITY);
       if (blob && blob.type !== innerType) throw new Error(`Este navegador não consegue gerar ${names[innerType]}. Use o Chrome ou o Edge, ou escolha outro formato.`);
       if (blob && blob.size <= limit) {
         const out = format === 'svg' ? await toSvg(blob) : blob;
@@ -508,7 +601,7 @@ function notesFor({ sourceType, original, output, unchanged }) {
   if (!unchanged && (output.width !== original.width || output.height !== original.height))
     notes.push(`Dimensões reduzidas de ${original.width} × ${original.height} para ${output.width} × ${output.height} px: mesmo na qualidade mínima não cabia em 250 KB.`);
   if (output.type !== sourceType) notes.push(`Convertida de ${names[sourceType]} para ${names[output.type]}.`);
-  if (output.reducedColors) notes.push('Cores levemente simplificadas para caber em 250 KB sem diminuir as dimensões.');
+  if (output.reducedColors) notes.push(`PNG otimizado com paleta de ${output.reducedColors} cores para caber em 250 KB mantendo o tamanho original.`);
   if (output.transparent && output.type === 'image/jpeg') notes.push('A imagem tinha transparência: no JPG essas áreas ficaram brancas.');
   if (output.type === 'image/svg+xml') notes.push('SVG com a imagem embutida: abre em navegadores e programas de design, mas não é vetorizada.');
   return notes;
@@ -689,6 +782,7 @@ async function processImages(files, reprocess = false) {
     if (cancelled) { clear(); announce('Compactação cancelada. Nenhum arquivo foi alterado.'); return; }
     const [first] = images;
     if (!first) {
+      if (reprocess) clear();
       announce(batch ? `Nenhuma das ${files.length} imagens pôde ser processada. ${failures[0].reason}` : failures[0].reason, true);
       return;
     }
@@ -721,7 +815,7 @@ showFormatHint();
 formatRadios.forEach(radio => radio.addEventListener('change', () => {
   showFormatHint();
   try { localStorage.setItem('compactador-formato', currentFormat()); } catch {}
-  if (lastFiles.length && !result.hidden) processImages(lastFiles, true);
+  if (lastFiles.length) processImages(lastFiles, true);
 }));
 input.addEventListener('change', () => { processImages(Array.from(input.files)); input.value = ''; });
 download.addEventListener('click', () => { if (mainFile) saveFile(download, mainFile.name, mainFile.blob); });

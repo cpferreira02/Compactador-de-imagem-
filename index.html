@@ -131,6 +131,17 @@ transition:transform .16s var(--ease-out),background-color .2s ease,border-color
 .notes li::before{content:"";flex:none;width:6px;height:6px;margin-top:.5em;border-radius:50%;background:var(--purple)}
 .notes:empty{display:none}
 .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.format{border:0;margin:16px 0 0;padding:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.format legend{float:left;padding:0;margin-right:4px;font-size:.9rem;font-weight:700;color:#333}
+.seg{display:inline-flex;flex-wrap:wrap;padding:4px;gap:4px;border-radius:999px;background:var(--lavender);border:1px solid var(--border)}
+.seg label{position:relative;cursor:pointer}
+.seg input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.seg span{display:block;padding:6px 14px;border-radius:999px;font-size:.875rem;font-weight:700;color:var(--purple);transition:background-color .2s ease,color .2s ease}
+.seg input:checked+span{background:var(--purple);color:#fff;box-shadow:0 4px 10px #6d207730}
+.seg input:focus-visible+span{outline:3px solid var(--purple);outline-offset:2px}
+.seg input:disabled+span{opacity:.5;cursor:progress}
+@media (hover:hover) and (pointer:fine){.seg input:not(:checked):not(:disabled):hover+span{background:#fff}}
+.format small{flex-basis:100%;color:var(--muted);font-size:.8rem}
 #single-preview[hidden]+.actions{margin-top:0}
 .batch-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,232px),1fr));gap:14px;margin-top:16px}
 .batch-card{display:flex;flex-direction:column;padding:12px;border:1px solid var(--border);border-radius:16px;animation:rise .35s var(--ease-out) backwards;animation-delay:calc(var(--i,0) * 45ms);transition:box-shadow .25s var(--ease-out),border-color .2s ease}
@@ -198,6 +209,16 @@ transition:transform .16s var(--ease-out),background-color .2s ease,border-color
         </dl>
         <ul class="notes" id="single-notes"></ul>
       </div>
+      <fieldset class="format" id="format">
+        <legend>Formato para baixar</legend>
+        <div class="seg">
+          <label><input type="radio" name="format" value="jpg" checked><span>JPG</span></label>
+          <label><input type="radio" name="format" value="png"><span>PNG 24</span></label>
+          <label><input type="radio" name="format" value="webp"><span>WebP</span></label>
+          <label><input type="radio" name="format" value="svg"><span>SVG</span></label>
+        </div>
+        <small id="format-hint"></small>
+      </fieldset>
       <div class="actions">
         <button class="btn primary dl" id="download" type="button"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v12m-5-5 5 5 5-5M5 20h14"/></svg><span class="label">Baixar imagem</span></button>
         <button class="btn secondary" id="reset" type="button"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg><span class="label">Limpar seleção</span></button>
@@ -245,8 +266,19 @@ const byId = id => document.getElementById(id);
 const picker = byId('pick'), input = byId('file'), drop = byId('drop'), statusMessage = byId('status');
 const result = byId('result'), singlePreview = byId('single-preview'), batchPreview = byId('batch-preview');
 const download = byId('download'), progress = byId('progress'), working = byId('working'), compare = byId('compare');
-const formats = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
-const names = { 'image/jpeg': 'JPG', 'image/png': 'PNG', 'image/webp': 'WebP' };
+const formats = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/svg+xml': 'svg' };
+const names = { 'image/jpeg': 'JPG', 'image/png': 'PNG', 'image/webp': 'WebP', 'image/svg+xml': 'SVG' };
+const FORMAT_TYPES = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', svg: 'image/svg+xml' };
+const FORMAT_HINTS = {
+  jpg: 'JPG: melhor resolução para fotos. Áreas transparentes ficam brancas.',
+  png: 'PNG 24: mantém a transparência, mas pesa mais; a imagem pode precisar ficar menor.',
+  webp: 'WebP: leve e com transparência. Alguns programas antigos não abrem.',
+  svg: 'SVG: a imagem vai embutida dentro de um arquivo SVG (não é vetorizada).'
+};
+let lastFiles = [];
+const formatRadios = Array.from(document.querySelectorAll('input[name="format"]'));
+function currentFormat() { return (formatRadios.find(r => r.checked) || formatRadios[0]).value; }
+try { const saved = localStorage.getItem('compactador-formato'); const r = formatRadios.find(x => x.value === saved); if (r) r.checked = true; } catch {}
 const CHECK = '<path d="m5 12 5 5 9-10"/>';
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let objectUrls = [], busy = false, cancelled = false, dragDepth = 0, mainFile = null;
@@ -273,6 +305,7 @@ function setBusy(state) {
   picker.classList.toggle('loading', state);
   drop.classList.toggle('busy', state);
   working.hidden = !state;
+  formatRadios.forEach(r => { r.disabled = state; });
   setLabel(picker, state ? 'Processando…' : 'Escolher imagens');
 }
 
@@ -293,18 +326,55 @@ function clear() {
 function encode(canvas, type, quality) { return new Promise(resolve => canvas.toBlob(resolve, type, quality)); }
 function keepUrl(blob) { const url = URL.createObjectURL(blob); objectUrls.push(url); return url; }
 
-async function fitAtCurrentSize(canvas, type) {
+async function fitAtCurrentSize(canvas, type, limit = LIMIT) {
   const preferred = await encode(canvas, type, .98);
-  if (!preferred || preferred.type !== type || preferred.size <= LIMIT) return preferred;
+  if (!preferred || preferred.type !== type || preferred.size <= limit) return preferred;
   let best = await encode(canvas, type, MIN_QUALITY);
-  if (!best || best.size > LIMIT) return best;
+  if (!best || best.size > limit) return best;
   let low = MIN_QUALITY, high = .98;
   for (let step = 0; step < 5; step++) {
     const quality = (low + high) / 2;
     const candidate = await encode(canvas, type, quality);
-    if (candidate && candidate.size <= LIMIT) { best = candidate; low = quality; } else high = quality;
+    if (candidate && candidate.size <= limit) { best = candidate; low = quality; } else high = quality;
   }
   return best;
+}
+
+/* PNG 24 de verdade (RGB, 8 bits por canal) para imagens sem transparência:
+   o canvas sempre gera PNG com canal alfa (32 bits), que pesa mais. */
+const PNG_CRC = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+function pngChunk(kind, data) {
+  const out = new Uint8Array(12 + data.length), view = new DataView(out.buffer);
+  view.setUint32(0, data.length);
+  for (let i = 0; i < 4; i++) out[4 + i] = kind.charCodeAt(i);
+  out.set(data, 8);
+  let c = 0xffffffff;
+  for (let i = 4; i < 8 + data.length; i++) c = PNG_CRC[(c ^ out[i]) & 255] ^ (c >>> 8);
+  view.setUint32(8 + data.length, (c ^ 0xffffffff) >>> 0);
+  return out;
+}
+async function encodePng24(canvas) {
+  if (typeof CompressionStream === 'undefined') return encode(canvas, 'image/png');
+  const { width, height } = canvas;
+  const rgba = canvas.getContext('2d').getImageData(0, 0, width, height).data;
+  const stride = width * 3, raw = new Uint8Array((stride + 1) * height);
+  let prev = new Uint8Array(stride), row = new Uint8Array(stride);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0, s = y * width * 4; x < width; x++, s += 4) { row[x * 3] = rgba[s]; row[x * 3 + 1] = rgba[s + 1]; row[x * 3 + 2] = rgba[s + 2]; }
+    const o = y * (stride + 1);
+    raw[o] = 4; /* filtro Paeth */
+    for (let i = 0; i < stride; i++) {
+      const a = i >= 3 ? row[i - 3] : 0, b = prev[i], c = i >= 3 ? prev[i - 3] : 0;
+      const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+      raw[o + 1 + i] = (row[i] - (pa <= pb && pa <= pc ? a : pb <= pc ? b : c)) & 255;
+    }
+    [prev, row] = [row, prev];
+  }
+  const zipped = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+  const header = new Uint8Array(13), hv = new DataView(header.buffer);
+  hv.setUint32(0, width); hv.setUint32(4, height); header[8] = 8; header[9] = 2;
+  const signature = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+  return new Blob([signature, pngChunk('IHDR', header), pngChunk('IDAT', zipped), pngChunk('IEND', new Uint8Array())], { type: 'image/png' });
 }
 
 /* Verifica se a imagem tem transparência (algum pixel não totalmente opaco). */
@@ -321,31 +391,40 @@ function hasTransparency(image) {
   return false;
 }
 
-/* Saída sempre em JPG ou PNG (nunca WebP):
-   - imagem com transparência -> PNG-24 (com canal alfa), reduzindo as dimensões só o necessário;
-   - imagem sem transparência -> JPG de alta qualidade, mantendo a maior resolução possível. */
-async function compress(file, type, image) {
+/* Gera o arquivo no formato escolhido, com a maior resolução que cabe em 250 KB.
+   JPG: fundo branco. PNG 24 e WebP: mantêm transparência. SVG: imagem embutida num arquivo SVG. */
+async function compress(file, type, image, format) {
+  const target = FORMAT_TYPES[format];
   const transparent = type !== 'image/jpeg' && hasTransparency(image);
-  const outputType = transparent ? 'image/png' : 'image/jpeg';
-  if (file.size <= LIMIT && type !== 'image/webp') return { blob: file, type, width: image.naturalWidth, height: image.naturalHeight };
+  const width0 = image.naturalWidth, height0 = image.naturalHeight;
+  if (file.size <= LIMIT && type === target) return { blob: file, type, width: width0, height: height0, transparent };
+  /* No SVG a imagem vai em base64 (+33%), então o limite da imagem interna é menor. */
+  const innerType = format === 'svg' ? (transparent ? 'image/png' : 'image/jpeg') : target;
+  const limit = format === 'svg' ? Math.floor((LIMIT - 400) * 3 / 4) : LIMIT;
+  const keepAlpha = innerType !== 'image/jpeg';
   const canvas = document.createElement('canvas');
-  const context = canvas.getContext('2d', { alpha: transparent });
+  const context = canvas.getContext('2d', { alpha: keepAlpha });
   if (!context) throw new Error('Seu navegador não conseguiu processar a imagem.');
-  const originalWidth = image.naturalWidth, originalHeight = image.naturalHeight;
-  let scale = Math.min(1, 4096 / Math.max(originalWidth, originalHeight), Math.sqrt(12000000 / (originalWidth * originalHeight)));
+  let scale = Math.min(1, 4096 / Math.max(width0, height0), Math.sqrt(12000000 / (width0 * height0)));
   try {
     for (let step = 0; step < 40; step++) {
-      canvas.width = Math.max(1, Math.floor(originalWidth * scale));
-      canvas.height = Math.max(1, Math.floor(originalHeight * scale));
+      canvas.width = Math.max(1, Math.floor(width0 * scale));
+      canvas.height = Math.max(1, Math.floor(height0 * scale));
       context.imageSmoothingQuality = 'high';
-      if (!transparent) { context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height); }
-      else context.clearRect(0, 0, canvas.width, canvas.height);
+      if (keepAlpha) context.clearRect(0, 0, canvas.width, canvas.height);
+      else { context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height); }
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      const blob = transparent ? await encode(canvas, 'image/png') : await fitAtCurrentSize(canvas, 'image/jpeg');
-      if (blob && blob.size <= LIMIT) return { blob, type: blob.type, width: canvas.width, height: canvas.height };
-      /* Reduz em passos pequenos para manter a maior resolução que cabe em 250 KB. */
-      const ratio = blob ? Math.sqrt(LIMIT / blob.size) : .8;
-      scale *= Math.min(.95, Math.max(.6, ratio * .97));
+      const blob = innerType === 'image/png' ? (transparent ? await encode(canvas, 'image/png') : await encodePng24(canvas)) : await fitAtCurrentSize(canvas, innerType, limit);
+      if (blob && blob.type !== innerType) throw new Error(`Este navegador não consegue gerar ${names[innerType]}. Use o Chrome ou o Edge, ou escolha outro formato.`);
+      if (blob && blob.size <= limit) {
+        if (format !== 'svg') return { blob, type: blob.type, width: canvas.width, height: canvas.height, transparent };
+        const data = await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(blob); });
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${canvas.width}" height="${canvas.height}" viewBox="0 0 ${canvas.width} ${canvas.height}"><image width="${canvas.width}" height="${canvas.height}" href="${data}" xlink:href="${data}"/></svg>`;
+        const svgBlob = new Blob([svg], { type: 'image/svg+xml' });
+        if (svgBlob.size <= LIMIT) return { blob: svgBlob, type: 'image/svg+xml', width: canvas.width, height: canvas.height, transparent };
+      }
+      const size = blob ? blob.size : limit * 2;
+      scale *= Math.min(.95, Math.max(.6, Math.sqrt(limit / size) * .97));
     }
     throw new Error('Não foi possível reduzir esta imagem a 250 KB. Tente outro arquivo.');
   } finally { canvas.width = 1; canvas.height = 1; }
@@ -398,10 +477,9 @@ function notesFor({ sourceType, original, output, unchanged }) {
   if (unchanged) notes.push('Já estava dentro do limite: o arquivo original foi mantido.');
   if (!unchanged && (output.width !== original.width || output.height !== original.height))
     notes.push(`Dimensões reduzidas de ${original.width} × ${original.height} para ${output.width} × ${output.height} px para caber em 250 KB.`);
-  if (output.type !== sourceType)
-    notes.push(output.type === 'image/png'
-      ? `Convertida de ${names[sourceType]} para PNG, mantendo a transparência.`
-      : `Convertida de ${names[sourceType]} para JPG, que mantém mais resolução dentro de 250 KB.`);
+  if (output.type !== sourceType) notes.push(`Convertida de ${names[sourceType]} para ${names[output.type]}.`);
+  if (output.transparent && output.type === 'image/jpeg') notes.push('A imagem tinha transparência: no JPG essas áreas ficaram brancas.');
+  if (output.type === 'image/svg+xml') notes.push('SVG com a imagem embutida: abre em navegadores e programas de design, mas não é vetorizada.');
   return notes;
 }
 function fillNotes(list, notes) {
@@ -437,7 +515,7 @@ async function prepareImage(file, batch) {
     const image = new Image();
     image.src = originalUrl;
     try { await image.decode(); } catch { throw new Error('Não foi possível abrir o arquivo. Ele pode estar corrompido; tente exportá-lo de novo.'); }
-    const output = await compress(file, type, image);
+    const output = await compress(file, type, image, currentFormat());
     const unchanged = output.blob === file;
     const baseName = file.name.replace(/\.[^.]+$/, '') || 'imagem';
     const name = unchanged ? file.name : `${baseName}-250kb.${formats[output.type]}`;
@@ -556,9 +634,14 @@ function revealResult() {
   download.focus({ preventScroll: true });
 }
 
-async function processImages(files) {
+async function processImages(files, reprocess = false) {
   if (!files.length || busy) return;
-  clear();
+  lastFiles = files;
+  if (reprocess) {
+    batchPreview.replaceChildren();
+    objectUrls.forEach(url => URL.revokeObjectURL(url));
+    objectUrls = [];
+  } else clear();
   if (files.length > MAX_IMAGES) { announce(`Você selecionou ${files.length} imagens. Escolha até 20 por vez.`, true); return; }
   cancelled = false;
   setBusy(true);
@@ -592,7 +675,7 @@ async function processImages(files) {
       announce(first.unchanged ? 'A imagem já atende ao limite. O arquivo original está pronto para baixar.' : 'Imagem pronta para baixar.');
     }
     result.hidden = false;
-    revealResult();
+    if (!reprocess) revealResult();
   } catch (error) {
     clear();
     announce(error.message || 'Não foi possível concluir a compactação. Tente de novo.', true);
@@ -602,9 +685,16 @@ async function processImages(files) {
 }
 
 picker.addEventListener('click', () => input.click());
+function showFormatHint() { byId('format-hint').textContent = FORMAT_HINTS[currentFormat()]; }
+showFormatHint();
+formatRadios.forEach(radio => radio.addEventListener('change', () => {
+  showFormatHint();
+  try { localStorage.setItem('compactador-formato', currentFormat()); } catch {}
+  if (lastFiles.length && !result.hidden) processImages(lastFiles, true);
+}));
 input.addEventListener('change', () => { processImages(Array.from(input.files)); input.value = ''; });
 download.addEventListener('click', () => { if (mainFile) saveFile(download, mainFile.name, mainFile.blob); });
-byId('reset').addEventListener('click', () => { clear(); picker.focus(); });
+byId('reset').addEventListener('click', () => { clear(); lastFiles = []; picker.focus(); });
 byId('cancel').addEventListener('click', () => { cancelled = true; announce('Cancelando após a imagem atual…'); });
 byId('slider').addEventListener('input', event => compare.style.setProperty('--x', `${event.target.value}%`));
 

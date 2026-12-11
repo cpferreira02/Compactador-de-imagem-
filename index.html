@@ -497,7 +497,15 @@ async function compress(file, type, image, format) {
   const target = FORMAT_TYPES[format];
   const transparent = type !== 'image/jpeg' && hasTransparency(image);
   const width0 = image.naturalWidth, height0 = image.naturalHeight;
-  if (file.size <= LIMIT && type === target) return { blob: file, type, width: width0, height: height0, transparent };
+  /* Regra interna: arquivos com mais de 2500 px de largura E altura são reduzidos proporcionalmente
+     para ficar entre 1200 e 2500 px. Não é informada no layout. */
+  let ruleScale = 1;
+  if (width0 > 2500 && height0 > 2500) {
+    ruleScale = 2500 / Math.max(width0, height0);
+    if (Math.min(width0, height0) * ruleScale < 1200) ruleScale = 1200 / Math.min(width0, height0);
+  }
+  const baseWidth = Math.max(1, Math.floor(width0 * ruleScale)), baseHeight = Math.max(1, Math.floor(height0 * ruleScale));
+  if (file.size <= LIMIT && type === target && ruleScale === 1) return { blob: file, type, width: width0, height: height0, baseWidth, baseHeight, transparent };
   /* No SVG a imagem vai em base64 (+33%), então o limite da imagem interna é menor. */
   const webpOk = format === 'svg' && (await encode(Object.assign(document.createElement('canvas'), { width: 1, height: 1 }), 'image/webp', .8))?.type === 'image/webp';
   const innerType = format === 'svg' ? (webpOk ? 'image/webp' : transparent ? 'image/png' : 'image/jpeg') : target;
@@ -508,7 +516,7 @@ async function compress(file, type, image, format) {
   if (!context) throw new Error('Seu navegador não conseguiu processar a imagem.');
   /* Mantém as dimensões originais. Só reduz se a imagem for maior que o navegador consegue processar
      ou, em último caso, se nem com a qualidade mínima couber em 250 KB. */
-  let scale = Math.min(1, Math.sqrt(16000000 / (width0 * height0)));
+  let scale = Math.min(ruleScale, Math.sqrt(16000000 / (width0 * height0)));
   let reducedColors = false;
   const toSvg = async blob => {
     const data = await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(blob); });
@@ -542,7 +550,7 @@ async function compress(file, type, image, format) {
       if (blob && blob.type !== innerType) throw new Error(`Este navegador não consegue gerar ${names[innerType]}. Use o Chrome ou o Edge, ou escolha outro formato.`);
       if (blob && blob.size <= limit) {
         const out = format === 'svg' ? await toSvg(blob) : blob;
-        if (out.size <= LIMIT) return { blob: out, type: out.type, width: canvas.width, height: canvas.height, transparent, reducedColors };
+        if (out.size <= LIMIT) return { blob: out, type: out.type, width: canvas.width, height: canvas.height, baseWidth, baseHeight, transparent, reducedColors };
       }
       const size = blob ? blob.size : limit * 2;
       scale *= Math.min(.95, Math.max(.6, Math.sqrt(limit / size) * .97));
@@ -596,7 +604,7 @@ function showBadge(badge, before, after) {
 function notesFor({ sourceType, original, output, unchanged }) {
   const notes = [];
   if (unchanged) notes.push('Já estava dentro do limite: o arquivo original foi mantido.');
-  if (!unchanged && (output.width !== original.width || output.height !== original.height))
+  if (!unchanged && (output.width !== output.baseWidth || output.height !== output.baseHeight))
     notes.push(`Dimensões reduzidas de ${original.width} × ${original.height} para ${output.width} × ${output.height} px: mesmo na qualidade mínima não cabia em 250 KB.`);
   if (output.type !== sourceType) notes.push(`Convertida de ${names[sourceType]} para ${names[output.type]}.`);
   if (output.reducedColors) notes.push(`PNG otimizado com paleta de ${output.reducedColors} cores para caber em 250 KB mantendo o tamanho original.`);
@@ -672,7 +680,7 @@ function showPreview(image) {
   byId('before-image').src = image.originalUrl;
   byId('slider').value = 50;
   compare.style.setProperty('--x', '50%');
-  const resized = output.width !== original.width || output.height !== original.height;
+  const resized = output.width !== output.baseWidth || output.height !== output.baseHeight;
   fillDetail(byId('original-size'), image.originalSize);
   fillDetail(byId('result-size'), describe(output.blob.size, output.width, output.height), resized);
   showBadge(byId('single-badge'), image.originalBytes, output.blob.size);
@@ -698,7 +706,7 @@ function showBatchPreviews(images, failures) {
     card.querySelector('img').src = keepUrl(image.thumbnail);
     const { output, original } = image;
     fillDetail(card.querySelector('[data-original]'), image.originalSize);
-    fillDetail(card.querySelector('[data-output]'), describe(output.blob.size, output.width, output.height), output.width !== original.width || output.height !== original.height);
+    fillDetail(card.querySelector('[data-output]'), describe(output.blob.size, output.width, output.height), output.width !== output.baseWidth || output.height !== output.baseHeight);
     showBadge(card.querySelector('.badge'), image.originalBytes, output.blob.size);
     fillNotes(card.querySelector('.notes'), notesFor(image).filter(note => !note.startsWith('Dimensões')));
     const save = card.querySelector('button');

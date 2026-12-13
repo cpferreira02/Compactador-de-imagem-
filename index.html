@@ -6,6 +6,12 @@
 <meta name="description" content="Compacte imagens para até 300 KB diretamente no seu navegador.">
 <meta name="theme-color" content="#f1f1ef">
 <title>Compactador de imagens | Até 300 KB</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%236d2077'/%3E%3Cpath d='M8 23l6-6 4 3 6-7' fill='none' stroke='%238bbc11' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='12' cy='11' r='2.2' fill='%23fff'/%3E%3C/svg%3E">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Compactador de imagens | Até 300 KB">
+<meta property="og:description" content="Compacte imagens para até 300 KB direto no navegador, sem enviar nada para a internet.">
+<meta property="og:url" content="https://cpferreira02.github.io/Compactador-de-imagem-/">
+<meta property="og:locale" content="pt_BR">
 <style>
 /*
 VOICE: utilitário, calmo e confiável; a marca fala pelo roxo e verde.
@@ -37,6 +43,9 @@ button,a{font:inherit}button{cursor:pointer}[hidden]{display:none!important}
 /* Zona de soltar */
 .drop{position:relative;border:2px dashed #d6bed5;background:#fbf7fb;border-radius:23px;text-align:center;padding:22px 12px 18px;
 transition:background-color .2s ease,border-color .2s ease,transform .25s var(--ease-out)}
+.drop{cursor:pointer}
+.tap-text{display:none}
+@media (hover:none) and (pointer:coarse){.drag-text{display:none}.tap-text{display:inline}}
 .drop.active{background:var(--lavender);border-color:var(--purple);transform:scale(1.015)}
 .drop.active .upload-icon{transform:translateY(-4px) scale(1.06)}
 .drop p{margin:0 0 11px;font-weight:650}
@@ -102,8 +111,16 @@ transition:transform .16s var(--ease-out),background-color .2s ease,border-color
 #result:not([hidden]){animation:rise .35s var(--ease-out)}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}}
 #single-preview{border:1px solid var(--border);border-radius:15px;overflow:hidden}
-.sample{position:relative;overflow:hidden;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);height:clamp(130px,22vw,242px);background:repeating-conic-gradient(#f5eff5 0% 25%,#fff 0% 50%) 50%/20px 20px}
+.sample{position:relative;overflow:hidden;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);height:clamp(130px,22vw,242px);background:#f7f4f7}
+/* Xadrez só quando o resultado realmente tem transparência (JPG sai com fundo branco). */
+.sample.checker{background:repeating-conic-gradient(#f5eff5 0% 25%,#fff 0% 50%) 50%/20px 20px}
 .sample img{grid-area:1/1;width:100%;height:100%;object-fit:contain}
+button.sample{width:100%;border:0;padding:0;margin:0;font:inherit;color:inherit;cursor:zoom-in}
+.sample .peek{position:absolute;left:50%;top:50%;translate:-50% -50%;display:flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;background:#ffffffeb;color:var(--purple);font-size:.8rem;font-weight:700;box-shadow:0 4px 12px #382d3a1f;opacity:0;transition:opacity .2s ease;pointer-events:none}
+button.sample:focus-visible .peek{opacity:1}
+@media (hover:hover) and (pointer:fine){button.sample:hover .peek{opacity:1}}
+@media (hover:none){.sample .peek{opacity:1;top:auto;bottom:8px;translate:-50% 0}}
+.batch-card.selected{border-color:var(--purple);box-shadow:0 0 0 1px var(--purple)}
 .badge{position:absolute;top:10px;right:10px;padding:3px 10px;border-radius:999px;background:var(--green-light);color:var(--green-ink);font-size:.8rem;font-weight:750;font-variant-numeric:tabular-nums}
 
 /* Comparador antes/depois */
@@ -113,12 +130,19 @@ transition:transform .16s var(--ease-out),background-color .2s ease,border-color
 .compare .handle::after{content:"";position:absolute;top:50%;left:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:var(--purple) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 7-5 5 5 5M15 7l5 5-5 5'/%3E%3C/svg%3E") center/18px no-repeat;box-shadow:0 4px 12px #6d207740}
 .compare input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}
 .compare:has(input:focus-visible) .handle::after{outline:3px solid var(--purple);outline-offset:3px}
-.tag{position:absolute;bottom:10px;padding:2px 9px;border-radius:999px;background:#ffffffe6;font-size:.75rem;font-weight:700;color:#333;pointer-events:none}
+.tag{position:absolute;bottom:10px;padding:2px 9px;border-radius:999px;background:#ffffffe6;font-size:.8rem;font-weight:700;color:#333;pointer-events:none}
 .tag.l{left:10px}.tag.r{right:10px}
+/* Lupa: amplia as duas imagens no mesmo ponto para comparar a nitidez. */
+.compare img{transform-origin:var(--ox,50%) var(--oy,50%);transition:transform .25s var(--ease-out)}
+.compare.zoomed img{transform:scale(var(--z,2.5))}
+.compare.zoomed{cursor:zoom-out;touch-action:none}
+.compare.zoomed input{pointer-events:none}
+.zoom{position:absolute;top:10px;left:10px;z-index:2;display:flex;align-items:center;gap:6px;min-height:32px;padding:4px 11px;border:0;border-radius:999px;background:#ffffffeb;color:var(--purple);font-size:.8rem;font-weight:700;box-shadow:0 4px 12px #382d3a1f}
+.zoom[aria-pressed="true"]{background:var(--purple);color:#fff}
 
 .preview-details{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;margin:0;padding:12px 14px}
 .preview-details>div{display:grid;gap:1px}
-.preview-details dt{font-size:.78rem;font-weight:600;color:var(--muted)}
+.preview-details dt{font-size:.8125rem;font-weight:600;color:var(--muted)}
 .preview-details dd{margin:0;display:grid;font-variant-numeric:tabular-nums}
 .preview-details dd b{font-size:1.06rem;font-weight:740;letter-spacing:-.01em;color:#333;white-space:nowrap}
 .preview-details dd span{font-size:.8rem;color:var(--muted);white-space:nowrap}
@@ -129,6 +153,8 @@ transition:transform .16s var(--ease-out),background-color .2s ease,border-color
 .notes{margin:0;padding:0 14px 12px;list-style:none;display:grid;gap:4px;font-size:.84rem;color:#444}
 .notes li{display:flex;gap:7px;align-items:flex-start}
 .notes li::before{content:"";flex:none;width:6px;height:6px;margin-top:.5em;border-radius:50%;background:var(--purple)}
+.notes li.warn{color:#333}
+.notes li.warn::before{content:"!";width:15px;height:15px;margin-top:.2em;display:grid;place-items:center;background:#f8e2ae;color:#6b4300;font-size:.65rem;font-weight:800;line-height:1}
 .notes:empty{display:none}
 .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
 .format{border:0;margin:0 0 16px;padding:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
@@ -141,7 +167,8 @@ transition:transform .16s var(--ease-out),background-color .2s ease,border-color
 .seg input:focus-visible+span{outline:3px solid var(--purple);outline-offset:2px}
 .seg input:disabled+span{opacity:.5;cursor:progress}
 @media (hover:hover) and (pointer:fine){.seg input:not(:checked):not(:disabled):hover+span{background:#fff}}
-.format small{flex-basis:100%;color:var(--muted);font-size:.8rem}
+.format small{flex-basis:100%;color:var(--muted);font-size:.8125rem}
+.format small.warn{color:#6b4300}
 #single-preview[hidden]+.actions{margin-top:0}
 .batch-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,232px),1fr));gap:14px;margin-top:16px}
 .batch-card{display:flex;flex-direction:column;padding:12px;border:1px solid var(--border);border-radius:16px;animation:rise .35s var(--ease-out) backwards;animation-delay:calc(var(--i,0) * 45ms);transition:box-shadow .25s var(--ease-out),border-color .2s ease}
@@ -151,8 +178,8 @@ transition:transform .16s var(--ease-out),background-color .2s ease,border-color
 .batch-card .preview-details{padding:10px 0 0;gap:6px}
 .batch-card .arrow{width:24px;height:24px}
 .batch-card .preview-details dd b{font-size:.95rem}
-.batch-card .preview-details dd span{font-size:.75rem}
-.batch-card .notes{padding:8px 0 0;font-size:.78rem}
+.batch-card .preview-details dd span{font-size:.8rem}
+.batch-card .notes{padding:8px 0 0;font-size:.8125rem}
 .batch-card .btn{margin-top:auto;align-self:flex-start;padding-inline:12px;font-size:.875rem}
 .batch-card .btn-gap{height:10px;flex:none}
 .batch-card.failed{border-color:#efc9d2;background:var(--error-bg)}
@@ -161,7 +188,11 @@ transition:transform .16s var(--ease-out),background-color .2s ease,border-color
 .foot{color:var(--muted);padding:17px 0 22px;font-size:.875rem}.foot p{margin:0}
 
 
-@media(max-width:740px){:root{--radius:25px}.wrap{width:calc(100% - 32px)}.masthead{gap:12px;margin-bottom:24px}.workspace{grid-template-columns:1fr;gap:16px}.controls,.preview-content{padding:18px}.preview h2{padding:14px 18px}.preview-empty{min-height:115px}.actions .btn{flex:1 1 auto}.paste-hint{display:none}}
+@media(max-width:740px){:root{--radius:25px}.wrap{width:calc(100% - 32px)}.masthead{gap:12px;margin-bottom:24px}.workspace{grid-template-columns:1fr;gap:16px}.controls,.preview-content{padding:18px}.preview h2{padding:14px 18px}.preview-empty{min-height:115px}.actions .btn{flex:1 1 auto}.paste-hint{display:none}
+ /* Sem resultado, o painel de prévia vazio só empurra o conteúdo: some no celular. */
+ .preview:has(#result[hidden]){display:none}
+ /* Em lote, o botão do ZIP acompanha a rolagem. */
+ #result:has(#batch-preview:not([hidden])) .actions{position:sticky;bottom:12px;z-index:3;padding:8px;border-radius:26px;background:#fffffff2;box-shadow:0 8px 24px #382d3a26}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-property:opacity,background-color,border-color,color!important}.btn:active:not(:disabled),.drop.active{transform:none}.progress.indet i{width:100%;opacity:.5}}
 </style>
 </head>
@@ -173,14 +204,14 @@ transition:transform .16s var(--ease-out),background-color .2s ease,border-color
 <main class="wrap">
   <div class="workspace">
   <section class="panel controls" aria-labelledby="upload-title">
-    <h2 id="upload-title">Compactar imagens</h2>
+    <h2 id="upload-title">Escolha suas imagens</h2>
     <p class="intro">Reduza o tamanho das imagens, preservando ao máximo a qualidade e a nitidez (Até 20 imagens por vez).</p>
     <div class="drop" id="drop">
       <div class="upload-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.5"/><path d="m4 18 5-5 4 3 4-5 4 5"/></svg></div>
-      <p>Arraste e solte as imagens aqui</p>
+      <p><span class="drag-text">Arraste e solte as imagens aqui</span><span class="tap-text">Toque para escolher as imagens</span></p>
       <button class="btn primary" id="pick" type="button" aria-describedby="formats"><span class="spinner" aria-hidden="true"></span><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M5 20h14"/></svg><span class="label">Escolher imagens</span></button>
       <input type="file" id="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple hidden>
-      <small id="formats">JPG, PNG ou WebP · até 10 MB cada<span class="paste-hint">ou cole com <kbd>Ctrl</kbd>+<kbd>V</kbd></span></small>
+      <small id="formats">JPG, PNG ou WebP · até 10 MB cada<br>Resultado: até 300 KB (300.000 bytes) por imagem<span class="paste-hint">ou cole com <kbd>Ctrl</kbd>+<kbd>V</kbd></span></small>
     </div>
     <div class="working" id="working" hidden>
       <div class="progress" id="progress"><i></i></div>
@@ -198,7 +229,7 @@ transition:transform .16s var(--ease-out),background-color .2s ease,border-color
           <div class="seg">
             <label><input type="radio" name="format" value="jpg" checked><span>JPG</span></label>
             <label><input type="radio" name="format" value="webp"><span>WebP</span></label>
-            <label><input type="radio" name="format" value="svg"><span>SVG</span></label>
+            <label><input type="radio" name="format" value="svg"><span>SVG embutido</span></label>
           </div>
           <small id="format-hint"></small>
       </fieldset>
@@ -210,6 +241,7 @@ transition:transform .16s var(--ease-out),background-color .2s ease,border-color
           <span class="tag l" aria-hidden="true">Antes</span><span class="tag r" aria-hidden="true">Depois</span>
           <input type="range" id="slider" min="0" max="100" value="50" aria-label="Comparar original e compactada">
           <span class="badge" id="single-badge" hidden></span>
+          <button class="zoom" id="zoom" type="button" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4M11 8v6M8 11h6"/></svg><span class="label">Ampliar</span></button>
         </div>
         <dl class="preview-details">
           <div><dt>Antes</dt><dd id="original-size"></dd></div>
@@ -236,12 +268,11 @@ transition:transform .16s var(--ease-out),background-color .2s ease,border-color
     </div>
   </section>
   </div>
-  <footer class="foot"><p>Limite de 300 KB (300.000 bytes) por imagem.</p></footer>
 </main>
 <template id="batch-card">
   <article class="batch-card">
     <h3></h3>
-    <div class="sample"><img alt="Prévia da imagem pronta para baixar" loading="lazy"><span class="badge" hidden></span></div>
+    <button class="sample" type="button"><img alt="" loading="lazy"><span class="badge" hidden></span><span class="peek" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-12-4-4 4 4 4m8-8 4 4-4 4"/></svg>Comparar</span></button>
     <dl class="preview-details">
       <div><dt>Antes</dt><dd data-original></dd></div>
       <div class="arrow" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></div>
@@ -601,19 +632,30 @@ function showBadge(badge, before, after) {
   badge.textContent = `−${saved}%`;
 }
 /* O que mudou além do peso: avisos para a pessoa não ser surpreendida. */
-function notesFor({ sourceType, original, output, unchanged }) {
-  const notes = [];
-  if (unchanged) notes.push('Já estava dentro do limite: o arquivo original foi mantido.');
+/* warn: true marca o que a pessoa perde (dimensões, transparência, vetor); o resto é informativo. */
+function notesFor({ sourceType, original, output, unchanged, biggerAs }) {
+  const notes = [], info = text => notes.push({ text }), warn = text => notes.push({ text, warn: true });
+  if (biggerAs) info(`Mantida em ${names[sourceType]}: já estava dentro do limite e em ${names[biggerAs.type]} ficaria maior (${describe(biggerAs.size, 0, 0).size}).`);
+  else if (unchanged) info('Já estava dentro do limite: o arquivo original foi mantido.');
   if (!unchanged && (output.width !== output.baseWidth || output.height !== output.baseHeight))
-    notes.push(`Dimensões reduzidas de ${original.width} × ${original.height} para ${output.width} × ${output.height} px: mesmo na qualidade mínima não cabia em 300 KB.`);
-  if (output.type !== sourceType) notes.push(`Convertida de ${names[sourceType]} para ${names[output.type]}.`);
-  if (output.reducedColors) notes.push(`PNG otimizado com paleta de ${output.reducedColors} cores para caber em 300 KB mantendo o tamanho original.`);
-  if (output.transparent && output.type === 'image/jpeg') notes.push('A imagem tinha transparência: no JPG essas áreas ficaram brancas.');
-  if (output.type === 'image/svg+xml') notes.push('SVG com a imagem embutida: abre em navegadores e programas de design, mas não é vetorizada.');
+    warn(`Dimensões reduzidas de ${original.width} × ${original.height} para ${output.width} × ${output.height} px: mesmo na qualidade mínima não cabia em 300 KB.`);
+  if (output.type !== sourceType) info(`Convertida de ${names[sourceType]} para ${names[output.type]}.`);
+  if (output.reducedColors) info(`PNG otimizado com paleta de ${output.reducedColors} cores para caber em 300 KB mantendo o tamanho original.`);
+  if (output.transparent && output.type === 'image/jpeg') warn('A imagem tinha transparência: no JPG essas áreas ficaram brancas. Use WebP para manter.');
+  if (output.type === 'image/svg+xml') warn('SVG com a imagem embutida: abre em navegadores e programas de design, mas não é vetorizada.');
   return notes;
 }
 function fillNotes(list, notes) {
-  list.replaceChildren(...notes.map(text => { const li = document.createElement('li'); li.textContent = text; return li; }));
+  list.replaceChildren(...notes.map(({ text, warn }) => {
+    const li = document.createElement('li');
+    li.textContent = text;
+    if (warn) li.classList.add('warn');
+    return li;
+  }));
+}
+/* Xadrez de fundo só quando o arquivo final mantém transparência. */
+function setChecker(sample, output) {
+  sample.classList.toggle('checker', Boolean(output.transparent) && output.type !== 'image/jpeg');
 }
 
 async function makeThumbnail(image) {
@@ -645,15 +687,26 @@ async function prepareImage(file, batch) {
     const image = new Image();
     image.src = originalUrl;
     try { await image.decode(); } catch { throw new Error('Não foi possível abrir o arquivo. Ele pode estar corrompido; tente exportá-lo de novo.'); }
-    const output = await compress(file, type, image, currentFormat());
+    const format = currentFormat();
+    let output = await compress(file, type, image, format);
+    /* Se o original já cabe em 300 KB e a conversão o deixaria maior (ou igual), mantém o original.
+       SVG é exceção: aí a pessoa pediu o formato explicitamente e só o SVG serve. */
+    let biggerAs = null;
+    if (format !== 'svg' && output.blob !== file && file.size <= LIMIT && output.blob.size >= file.size
+        && output.width === image.naturalWidth && output.height === image.naturalHeight) {
+      biggerAs = { type: output.type, size: output.blob.size };
+      output = { ...output, blob: file, type, width: image.naturalWidth, height: image.naturalHeight, reducedColors: false };
+    }
     const unchanged = output.blob === file;
     const baseName = file.name.replace(/\.[^.]+$/, '') || 'imagem';
     const name = unchanged ? file.name : `${baseName}-300kb.${formats[output.type]}`;
     const original = { width: image.naturalWidth, height: image.naturalHeight };
-    const details = { originalName: file.name, originalBytes: file.size, originalSize: describe(file.size, original.width, original.height, true), original, sourceType: type, output, name, unchanged };
-    if (!batch) { keep = true; objectUrls.push(originalUrl); return { ...details, originalUrl }; }
+    const details = { originalName: file.name, originalBytes: file.size, originalSize: describe(file.size, original.width, original.height, true), original, sourceType: type, output, name, unchanged, biggerAs };
+    /* A URL do original fica guardada também no lote, para abrir o comparador ao clicar no cartão. */
+    keep = true; objectUrls.push(originalUrl);
+    if (!batch) return { ...details, originalUrl };
     const thumbnail = unchanged ? await makeThumbnail(image) : await thumbnailFromBlob(output.blob);
-    return { ...details, thumbnail };
+    return { ...details, originalUrl, thumbnail };
   } finally { if (!keep) URL.revokeObjectURL(originalUrl); }
 }
 
@@ -680,6 +733,11 @@ function showPreview(image) {
   byId('before-image').src = image.originalUrl;
   byId('slider').value = 50;
   compare.style.setProperty('--x', '50%');
+  setZoom(false);
+  /* Lupa: amplia até o tamanho real (100%), no mínimo 2× e no máximo 4×. */
+  const shown = compare.clientWidth || 1;
+  compare.style.setProperty('--z', Math.min(4, Math.max(2, Math.min(original.width / shown, original.height / (compare.clientHeight || 1)) * 1.4)).toFixed(2));
+  setChecker(compare, output);
   const resized = output.width !== output.baseWidth || output.height !== output.baseHeight;
   fillDetail(byId('original-size'), image.originalSize);
   fillDetail(byId('result-size'), describe(output.blob.size, output.width, output.height), resized);
@@ -704,12 +762,24 @@ function showBatchPreviews(images, failures) {
     const title = card.querySelector('h3');
     title.textContent = title.title = image.originalName;
     card.querySelector('img').src = keepUrl(image.thumbnail);
-    const { output, original } = image;
+    const { output } = image;
+    const article = card.firstElementChild, sample = card.querySelector('.sample');
+    setChecker(sample, output);
+    sample.setAttribute('aria-label', `Comparar antes e depois: ${image.originalName}`);
+    /* Clique no cartão: abre a imagem no comparador, acima da lista. */
+    sample.addEventListener('click', () => {
+      batchPreview.querySelectorAll('.batch-card.selected').forEach(c => c.classList.remove('selected'));
+      article.classList.add('selected');
+      singlePreview.hidden = false;
+      showPreview(image);
+      singlePreview.scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth', block: 'center' });
+      byId('slider').focus({ preventScroll: true });
+    });
     fillDetail(card.querySelector('[data-original]'), image.originalSize);
     fillDetail(card.querySelector('[data-output]'), describe(output.blob.size, output.width, output.height), output.width !== output.baseWidth || output.height !== output.baseHeight);
     showBadge(card.querySelector('.badge'), image.originalBytes, output.blob.size);
-    fillNotes(card.querySelector('.notes'), notesFor(image).filter(note => !note.startsWith('Dimensões')));
-    const save = card.querySelector('button');
+    fillNotes(card.querySelector('.notes'), notesFor(image));
+    const save = card.querySelector('button.dl');
     save.setAttribute('aria-label', `Baixar ${image.originalName}`);
     save.addEventListener('click', () => saveFile(save, image.name, output.blob));
     batchPreview.append(card);
@@ -817,7 +887,11 @@ async function processImages(files, reprocess = false) {
 }
 
 picker.addEventListener('click', () => input.click());
-function showFormatHint() { byId('format-hint').textContent = FORMAT_HINTS[currentFormat()]; }
+function showFormatHint() {
+  const hint = byId('format-hint');
+  hint.textContent = FORMAT_HINTS[currentFormat()];
+  hint.classList.toggle('warn', currentFormat() === 'svg');
+}
 showFormatHint();
 formatRadios.forEach(radio => radio.addEventListener('change', () => {
   showFormatHint();
@@ -829,6 +903,27 @@ download.addEventListener('click', () => { if (mainFile) saveFile(download, main
 byId('reset').addEventListener('click', () => { clear(); lastFiles = []; picker.focus(); });
 byId('cancel').addEventListener('click', () => { cancelled = true; announce('Cancelando após a imagem atual…'); });
 byId('slider').addEventListener('input', event => compare.style.setProperty('--x', `${event.target.value}%`));
+
+/* Lupa do comparador: com ela ligada, mover o cursor (ou o dedo) escolhe o ponto ampliado. */
+const zoomButton = byId('zoom');
+function setZoom(on) {
+  compare.classList.toggle('zoomed', on);
+  zoomButton.setAttribute('aria-pressed', String(on));
+  zoomButton.querySelector('.label').textContent = on ? 'Reduzir' : 'Ampliar';
+  if (!on) { compare.style.removeProperty('--ox'); compare.style.removeProperty('--oy'); }
+}
+zoomButton.addEventListener('click', event => { event.stopPropagation(); setZoom(!compare.classList.contains('zoomed')); });
+compare.addEventListener('pointermove', event => {
+  if (!compare.classList.contains('zoomed') || event.target === zoomButton) return;
+  const box = compare.getBoundingClientRect();
+  compare.style.setProperty('--ox', `${((event.clientX - box.left) / box.width * 100).toFixed(1)}%`);
+  compare.style.setProperty('--oy', `${((event.clientY - box.top) / box.height * 100).toFixed(1)}%`);
+});
+compare.addEventListener('click', event => { if (compare.classList.contains('zoomed') && !zoomButton.contains(event.target)) setZoom(false); });
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && compare.classList.contains('zoomed')) setZoom(false); });
+
+/* A área tracejada inteira abre o seletor (no celular é o alvo natural do toque). */
+drop.addEventListener('click', event => { if (!busy && !picker.contains(event.target)) input.click(); });
 
 /* Soltar em qualquer lugar da página: evita que o navegador abra o arquivo e tire a pessoa daqui. */
 const hasFiles = event => Array.from(event.dataTransfer?.types || []).includes('Files');
